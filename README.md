@@ -468,8 +468,12 @@ DROPBOX_APP_KEY=your_dropbox_app_key
    - `025` — such a token is no session to Supabase Auth, and stops reading
      the moment the assistant is revoked. Its first function is a Custom
      Access Token hook, set in step 5
+   - `026` — what each AI call cost and how long it took: `ai_calls`, one row
+     per call with no account in it, kept 90 days, and the day's neurons in
+     `ai_usage`, both written by `record_ai_call()`. Apply it before the
+     deployment that records them
 
-   All twenty-six are safe to re-run, so there is no need to track which ones
+   All twenty-seven are safe to re-run, so there is no need to track which ones
    have already been applied.
 
 3. Enable **Google Auth** in Authentication -> Providers if needed.

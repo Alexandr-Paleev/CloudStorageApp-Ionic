@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { reportUsage } from './ai-meter';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import {
@@ -122,6 +123,10 @@ export async function describeFile(name: string, source: DescribeSource): Promis
     },
   });
 
+  reportUsage({
+    inputTokens: response.usage?.input_tokens,
+    outputTokens: response.usage?.output_tokens,
+  });
   const parsed = response.parsed_output;
   if (!parsed) {
     // `parsed_output` is null when the answer did not fit the schema, and also

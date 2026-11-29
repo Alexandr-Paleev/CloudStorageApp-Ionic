@@ -35,7 +35,22 @@ import { isConfigured as cloudflareConfigured } from '../../libs/server/src/clou
 import { pdfText } from '../../libs/server/src/to-markdown';
 import { decodeText } from '../../libs/server/src/decode-text';
 import { piecesOf } from '../../libs/server/src/pieces';
-import { BudgetSpent, claimAiCall, secondsUntilTomorrow } from '../../libs/server/src/ai-budget';
+import {
+  BudgetSpent,
+  claimAiCall,
+  secondsUntilTomorrow,
+  type AiAction,
+} from '../../libs/server/src/ai-budget';
+import {
+  Meter,
+  backendOf,
+  markFirstWord,
+  recordBeforeEnd,
+  recordCall,
+  setOutcome,
+  step,
+  withMeter,
+} from '../../libs/server/src/ai-meter';
 import type { DescribeSource } from '../../libs/server/src/describe';
 import {
   AI_ASK_LIMIT,
@@ -301,6 +316,7 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
   if (plan.kind === 'skip') {
     // 200, not an error: nothing went wrong, this file simply will not appear
     // in a smart search, and the caller is told why rather than left to wonder.
+    setOutcome('skip');
     res.status(200).json({ indexed: false, reason: plan.reason });
     return;
   }
@@ -333,6 +349,7 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
     file.size > limit &&
     file.storage_type !== 'cloudinary'
   ) {
+    setOutcome('skip');
     res.status(200).json({ indexed: false, reason: tooLarge(limit) });
     return;
   }
@@ -341,6 +358,7 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
     // The same shape of answer as a skip, because that is what it is — this
     // deployment's backend cannot read that kind of file. Saying so beats
     // storing a confident sentence about something nobody looked at.
+    setOutcome('skip');
     res.status(200).json({
       indexed: false,
       reason: `this deployment's model cannot read ${plan.kind} files`,
@@ -393,9 +411,12 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
      budget is touched, since reading costs nothing and a scan with no text
      is refused here rather than paid for. */
   const reading =
-    indexed && plan.kind === 'image' ? null : await readFile(file, plan, userId, backend);
+    indexed && plan.kind === 'image'
+      ? null
+      : await step('read', () => readFile(file, plan, userId, backend));
 
   if (plan.kind === 'pdf' && !backend.readsPdf && !reading?.text?.trim()) {
+    setOutcome('skip');
     res.status(200).json({
       indexed: false,
       reason: 'this PDF has no text to read; a scanned page is a picture of text',
@@ -411,7 +432,9 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
   if (indexed) {
     description = { summary: indexed.summary, tags: indexed.tags, model: indexed.summary_model };
   } else {
-    const described = await backend.describe(file.name, (reading as Reading).source);
+    const described = await step('describe', () =>
+      backend.describe(file.name, (reading as Reading).source)
+    );
     const vector = await backend.embed(
       embeddingInput(file, described.summary, described.tags),
       'document'
@@ -436,7 +459,7 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
   }
 
   const pieces = piecesOf(reading?.text ?? null, description.summary);
-  await storePieces(file, userId, backend, pieces);
+  await step('pieces', () => storePieces(file, userId, backend, pieces));
 
   res.status(200).json({
     indexed: true,
@@ -530,11 +553,12 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
      that costs (libs/server/src/ai-budget.ts). */
   await claimAiCall(userId, 'ask');
 
-  const vector = await backend.embed(text, 'query');
-  const excerpts = await nearestPieces(req, vector, backend.embeddingModel);
+  const vector = await step('embed', () => backend.embed(text, 'query'));
+  const excerpts = await step('match', () => nearestPieces(req, vector, backend.embeddingModel));
 
   // Gone while the pieces were found: no model is asked for an answer nobody waits for.
   if (left.signal.aborted) {
+    setOutcome('aborted');
     res.end();
     return;
   }
@@ -559,19 +583,27 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
   /* Nothing indexed to read: no model is asked to answer from nothing, and
      the browser says what to do instead. */
   if (excerpts.length === 0) {
+    setOutcome('empty');
     send({ type: 'done', empty: true });
     res.end();
     return;
   }
 
   try {
-    for await (const piece of backend.answer(excerpts, text, left.signal)) {
-      if (left.signal.aborted) break;
-      send({ type: 'text', text: piece });
-    }
-    if (!left.signal.aborted) send({ type: 'done' });
+    await step('model', async () => {
+      for await (const piece of backend.answer(excerpts, text, left.signal)) {
+        if (left.signal.aborted) break;
+        markFirstWord();
+        send({ type: 'text', text: piece });
+      }
+    });
+    if (left.signal.aborted) setOutcome('aborted');
+    else send({ type: 'done' });
   } catch (error) {
     // Nobody is there to tell, and a stop asked for is not a failure.
+    setOutcome(
+      left.signal.aborted ? 'aborted' : error instanceof AnswerRefused ? 'refused' : 'error'
+    );
     if (!left.signal.aborted) {
       console.error('[ai]', error);
       if (!(error instanceof AnswerRefused)) await report(error, { route: 'ai/ask', userId });
@@ -610,7 +642,7 @@ async function embedQuery(req: VercelRequest, res: VercelResponse, userId: strin
   await claimAiCall(userId, 'embed');
 
   res.status(200).json({
-    embedding: await backend.embed(query, 'query'),
+    embedding: await step('embed', () => backend.embed(query, 'query')),
     /* The browser passes this straight back to `match_files`, which only
        compares rows made by the same model — so the name travelling with the
        vector is what keeps a search honest after a backend change. */
@@ -675,6 +707,41 @@ interface ListedRow {
 }
 
 /**
+ * A call of the app's that asks a model, metered from here to the end of its
+ * response (stage 4, migration 026). The record is written before the
+ * response ends, so a function Vercel stops after it does not lose it.
+ */
+function meterFor(action: AiAction, res: VercelResponse, userId: string): Meter {
+  const meter = new Meter(action, 'app', backendOf(activeBackend()));
+  recordBeforeEnd(res, userId, meter);
+  return meter;
+}
+
+/** An assistant's tool call that asks a model, recorded as the app's are. */
+async function meteredTool<T>(
+  action: AiAction,
+  userId: string,
+  signal: AbortSignal,
+  work: () => Promise<T>
+): Promise<T> {
+  const meter = new Meter(action, 'mcp', backendOf(activeBackend()));
+  try {
+    return await withMeter(meter, work);
+  } catch (error) {
+    meter.outcome =
+      error instanceof BudgetSpent
+        ? 'budget'
+        : error instanceof AnswerRefused
+          ? 'refused'
+          : 'error';
+    throw error;
+  } finally {
+    if (signal.aborted && meter.outcome !== 'budget') meter.outcome = 'aborted';
+    await recordCall(userId, meter);
+  }
+}
+
+/**
  * The tools of `/mcp` for one caller (ADR 0020), over what the pages use: the
  * search `match_files` makes for the dashboard, the pieces and the answer of
  * `/ask`, the rows the dashboard lists. Every read is the caller's own,
@@ -689,58 +756,72 @@ function fileToolsFor(req: VercelRequest, userId: string, signal: AbortSignal): 
     search: (query) =>
       refusing(async () => {
         allowOrRefuse(byEmbeddingUser, userId, 'Too many searches.');
-        const backend = activeBackend();
-        await claimAiCall(userId, 'embed');
-        const vector = await backend.embed(query, 'query');
+        return meteredTool('embed', userId, signal, async () => {
+          const backend = activeBackend();
+          await claimAiCall(userId, 'embed');
+          const vector = await step('embed', () => backend.embed(query, 'query'));
 
-        const db = supabaseAsCaller(req);
-        const [{ data, error }, folders] = await Promise.all([
-          db.rpc('match_files', {
-            query_embedding: toVectorLiteral(vector),
-            model_name: backend.embeddingModel,
-            match_count: SEARCH_RESULTS,
-            min_similarity: searchFloor(backend.embeddingModel),
-          }),
-          folderPathsOf(db),
-        ]);
-        if (error) throw indexTableError('Could not search the files', error);
+          const db = supabaseAsCaller(req);
+          const [{ data, error }, folders] = await Promise.all([
+            db.rpc('match_files', {
+              query_embedding: toVectorLiteral(vector),
+              model_name: backend.embeddingModel,
+              match_count: SEARCH_RESULTS,
+              min_similarity: searchFloor(backend.embeddingModel),
+            }),
+            folderPathsOf(db),
+          ]);
+          if (error) throw indexTableError('Could not search the files', error);
 
-        const rows = (data ?? []) as (ListedRow & { summary: string; similarity: number })[];
-        return rows.map((row) => ({
-          id: row.id,
-          name: row.name,
-          type: row.type,
-          size: row.size,
-          folder: row.folder_id ? (folders.get(row.folder_id) ?? null) : null,
-          addedAt: row.created_at,
-          description: row.summary,
-          similarity: row.similarity,
-        }));
+          const rows = (data ?? []) as (ListedRow & { summary: string; similarity: number })[];
+          return rows.map((row) => ({
+            id: row.id,
+            name: row.name,
+            type: row.type,
+            size: row.size,
+            folder: row.folder_id ? (folders.get(row.folder_id) ?? null) : null,
+            addedAt: row.created_at,
+            description: row.summary,
+            similarity: row.similarity,
+          }));
+        });
       }),
 
     ask: (question) =>
       refusing(async () => {
         allowOrRefuse(byAskingUser, userId, 'Too many questions at once.');
-        const backend = activeBackend();
-        await claimAiCall(userId, 'ask');
-        const vector = await backend.embed(question, 'query');
-        const excerpts = await nearestPieces(req, vector, backend.embeddingModel);
-        const sources = excerpts.map(({ n, fileId, fileName, chunkIndex, content }) => ({
-          n,
-          fileId,
-          fileName,
-          piece: chunkIndex,
-          text: content,
-        }));
+        return meteredTool('ask', userId, signal, async () => {
+          const backend = activeBackend();
+          await claimAiCall(userId, 'ask');
+          const vector = await step('embed', () => backend.embed(question, 'query'));
+          const excerpts = await step('match', () =>
+            nearestPieces(req, vector, backend.embeddingModel)
+          );
+          const sources = excerpts.map(({ n, fileId, fileName, chunkIndex, content }) => ({
+            n,
+            fileId,
+            fileName,
+            piece: chunkIndex,
+            text: content,
+          }));
 
-        // As /ask: nothing indexed, and no model is asked to answer from nothing.
-        if (excerpts.length === 0) return { answer: null, model: backend.answerModel, sources };
+          // As /ask: nothing indexed, and no model is asked to answer from nothing.
+          if (excerpts.length === 0) {
+            setOutcome('empty');
+            return { answer: null, model: backend.answerModel, sources };
+          }
 
-        /* Whole rather than streamed: a tool returns one result. `signal`
+          /* Whole rather than streamed: a tool returns one result. `signal`
            stops the model when the caller goes, as Stop does on the page. */
-        let answer = '';
-        for await (const piece of backend.answer(excerpts, question, signal)) answer += piece;
-        return { answer, model: backend.answerModel, sources };
+          let answer = '';
+          await step('model', async () => {
+            for await (const piece of backend.answer(excerpts, question, signal)) {
+              markFirstWord();
+              answer += piece;
+            }
+          });
+          return { answer, model: backend.answerModel, sources };
+        });
       }),
 
     list: async ({ folder, limit, offset }: ListOptions) => {
@@ -891,6 +972,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       ? `ai/${action}`
       : 'ai';
 
+  /* The call being metered, once the action is known to ask a model: a
+     refusal before that (the rate, the demo) costs nothing to record. */
+  let meter: Meter | undefined;
+
   try {
     // An assistant's token at /mcp only, a person's everywhere else (ADR 0020).
     const user = await authenticate(req, action === 'mcp' ? 'agent' : 'person');
@@ -916,7 +1001,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         );
         return;
       }
-      await indexFile(req, res, userId);
+      meter = meterFor('index', res, userId);
+      await withMeter(meter, () => indexFile(req, res, userId));
       return;
     }
 
@@ -962,7 +1048,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         );
         return;
       }
-      await askQuestion(req, res, userId);
+      meter = meterFor('ask', res, userId);
+      await withMeter(meter, () => askQuestion(req, res, userId));
       return;
     }
 
@@ -981,7 +1068,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       );
       return;
     }
-    await embedQuery(req, res, userId);
+    meter = meterFor('embed', res, userId);
+    await withMeter(meter, () => embedQuery(req, res, userId));
   } catch (error) {
     /* Not a failure: the day's budget doing its job. Said with Retry-After, so
        a client that reads it comes back after midnight UTC rather than in a
@@ -1001,6 +1089,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
        are, not a failure of the server: nothing went wrong, and nothing is
        reported. */
     if (error instanceof FileTooLarge) {
+      if (meter) meter.outcome = 'skip';
       res.status(200).json({ indexed: false, reason: tooLarge(error.maxBytes) });
       return;
     }

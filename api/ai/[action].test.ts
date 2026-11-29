@@ -1050,6 +1050,55 @@ describe('ask (ADR 0019)', () => {
     ]);
   });
 
+  /** The call /ask recorded (stage 4, migration 026). */
+  const recorded = async () => {
+    await vi.waitFor(() => expect(rpc).toHaveBeenCalledWith('record_ai_call', expect.anything()));
+    return rpc.mock.calls.find(([name]) => name === 'record_ai_call')![1] as Record<
+      string,
+      unknown
+    >;
+  };
+
+  it('records the question: its steps and cost, and nothing it asked or read', async () => {
+    callerRpc.mockResolvedValue({ data: PIECES, error: null });
+    const res = mockResponse();
+
+    await handler(ask('How much is the rent?'), res);
+
+    const call = await recorded();
+    expect(call).toMatchObject({
+      p_user: 'user-1',
+      p_action: 'ask',
+      p_surface: 'app',
+      p_outcome: 'ok',
+    });
+    expect(Object.keys(call.p_steps as object).sort()).toEqual([
+      'embed',
+      'first_word',
+      'match',
+      'model',
+    ]);
+    const written = JSON.stringify(call);
+    for (const secret of ['rent', 'lease.pdf', '950', 'f-1']) expect(written).not.toContain(secret);
+  });
+
+  it('records a question with nothing indexed to read as empty', async () => {
+    const res = mockResponse();
+    await handler(ask('How much is the rent?'), res);
+    expect(await recorded()).toMatchObject({ p_outcome: 'empty' });
+  });
+
+  it('records a broken answer as an error', async () => {
+    callerRpc.mockResolvedValue({ data: PIECES, error: null });
+    answer.mockImplementation(async function* () {
+      yield 'The rent';
+      throw new Error('stream cut');
+    });
+    const res = mockResponse();
+    await handler(ask('How much is the rent?'), res);
+    expect(await recorded()).toMatchObject({ p_outcome: 'error' });
+  });
+
   it('streams the numbered sources first, then the answer, then done', async () => {
     callerRpc.mockResolvedValue({ data: PIECES, error: null });
     const res = mockResponse();
@@ -1106,7 +1155,8 @@ describe('ask (ADR 0019)', () => {
       'How much is the rent?',
       expect.any(AbortSignal)
     );
-    expect(res.end).toHaveBeenCalled();
+    // Ended once the call is recorded (stage 4): a moment after the handler returns.
+    await vi.waitFor(() => expect(res.writableEnded).toBe(true));
   });
 
   it('stops the model when the person goes away, and reports nothing', async () => {
@@ -1142,7 +1192,8 @@ describe('ask (ADR 0019)', () => {
 
     expect(answer).not.toHaveBeenCalled();
     expect(res.written).toEqual([]);
-    expect(res.end).toHaveBeenCalled();
+    // Ended once the call is recorded (stage 4): a moment after the handler returns.
+    await vi.waitFor(() => expect(res.writableEnded).toBe(true));
   });
 
   /* Without it, Vercel tells the function nothing when the browser goes:
@@ -1199,7 +1250,8 @@ describe('ask (ADR 0019)', () => {
       expect.any(Error),
       expect.objectContaining({ route: 'ai/ask' })
     );
-    expect(res.end).toHaveBeenCalled();
+    // Ended once the call is recorded (stage 4): a moment after the handler returns.
+    await vi.waitFor(() => expect(res.writableEnded).toBe(true));
   });
 
   it('says a refusal as it is, and reports nothing', async () => {
@@ -1473,6 +1525,14 @@ describe('mcp (ADR 0020)', () => {
       { file_id: 'f-1', file_name: 'lease.pdf', chunk_index: 2, content: 'The rent is 950 euros.' },
     ];
 
+    it('records an assistant’s question as the app’s are, from mcp', async () => {
+      callerRpc.mockResolvedValue({ data: PIECES, error: null });
+      await call('ask_files', { question: 'How much is the rent?' });
+      const recorded = rpc.mock.calls.find(([name]) => name === 'record_ai_call')?.[1];
+      expect(recorded).toMatchObject({ p_action: 'ask', p_surface: 'mcp', p_outcome: 'ok' });
+      expect(JSON.stringify(recorded)).not.toContain('rent');
+    });
+
     it('claims a question, reads the pieces as /ask does, and gives the answer whole', async () => {
       callerRpc.mockResolvedValue({ data: PIECES, error: null });
 
@@ -1519,7 +1579,10 @@ describe('mcp (ADR 0020)', () => {
       for (let i = 0; i < AI_ASK_LIMIT; i++) await call('ask_files', { question: 'Rent?' });
       const result = await call('ask_files', { question: 'Rent?' });
       expect(result.content[0]!.text).toMatch(/Too many questions/);
-      expect(rpc).toHaveBeenCalledTimes(AI_ASK_LIMIT);
+      // Claims only: each question is recorded through rpc too (stage 4).
+      expect(rpc.mock.calls.filter(([name]) => name === 'claim_ai_call')).toHaveLength(
+        AI_ASK_LIMIT
+      );
     });
 
     it('reports a failure under its route and tool, and tells the model only that it failed', async () => {

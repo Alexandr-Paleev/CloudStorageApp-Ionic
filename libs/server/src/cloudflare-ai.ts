@@ -5,6 +5,7 @@ import {
   clampSummary,
   normalizeTags,
 } from '../../core/src/ai';
+import { reportUsage, type Usage } from './ai-meter';
 import { MAX_ANSWER_TOKENS } from './answer';
 import { fetchBytes } from './fetch-bytes';
 import type { Description, DescribeSource } from './describe';
@@ -122,7 +123,29 @@ async function run(model: string, body: unknown): Promise<Record<string, unknown
     throw new Error(`Workers AI refused the request: ${reason}`);
   }
 
+  reportUsage(usageOf(payload.result));
   return payload.result;
+}
+
+const amount = (value: unknown) => (typeof value === 'number' ? value : undefined);
+
+/**
+ * What Workers AI says a request cost, in either place it says it: an
+ * embedding's `meta` (`neurons`, and its input tokens as the first cost
+ * metric), a chat's `usage` (tokens and `neurons`), which is also the last
+ * event of a stream. Measured 2026-11-29: bge-m3, 5 tokens, 0.0054 neurons;
+ * mistral-small, 10 tokens, 0.41.
+ */
+export function usageOf(result: Record<string, unknown>): Usage {
+  const usage = result.usage as Record<string, unknown> | undefined;
+  const meta = result.meta as Record<string, unknown> | undefined;
+  const metaTokens =
+    meta?.cost_metric_name_1 === 'input_tokens' ? amount(meta.cost_metric_value_1) : undefined;
+  return {
+    neurons: amount(usage?.neurons) ?? amount(meta?.neurons),
+    inputTokens: amount(usage?.prompt_tokens) ?? metaTokens,
+    outputTokens: amount(usage?.completion_tokens),
+  };
 }
 
 export async function embed(text: string): Promise<number[]> {
@@ -282,13 +305,18 @@ export async function describeFile(name: string, source: DescribeSource): Promis
  *  writes descriptions, which reads Russian, Spanish and English. */
 export const CF_ANSWER_MODEL = CF_TEXT_MODEL;
 
-/** The text one server-sent event carries, in either shape Workers AI sends. */
+/** The text one server-sent event carries, in either shape Workers AI sends.
+ *  The last event carries what the answer cost, which is reported. */
 function eventText(data: string): string {
   try {
     const payload = JSON.parse(data) as {
       response?: unknown;
       choices?: { delta?: { content?: unknown } }[];
+      usage?: unknown;
     };
+    if (payload.usage && typeof payload.usage === 'object') {
+      reportUsage(usageOf(payload as Record<string, unknown>));
+    }
     if (typeof payload.response === 'string') return payload.response;
     const content = payload.choices?.[0]?.delta?.content;
     return typeof content === 'string' ? content : '';
