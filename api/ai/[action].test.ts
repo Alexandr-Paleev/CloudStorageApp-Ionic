@@ -320,6 +320,61 @@ describe('index', () => {
     expect(res.body).toMatchObject({ indexed: true, summary: 'Two people on a bridge in Prague.' });
   });
 
+  /** As Vercel's: `res.json` ends the response, which is when a call is recorded. */
+  const endingResponse = () => {
+    const res = mockResponse();
+    const json = res.json.bind(res);
+    res.json = ((payload: unknown) => {
+      json(payload);
+      res.end();
+      return res;
+    }) as typeof res.json;
+    return res;
+  };
+  const recordedIndex = async () => {
+    await vi.waitFor(() =>
+      expect(rpc).toHaveBeenCalledWith(
+        'record_ai_call',
+        expect.objectContaining({ p_action: 'index' })
+      )
+    );
+    return rpc.mock.calls.find(([name]) => name === 'record_ai_call')![1] as Record<
+      string,
+      unknown
+    >;
+  };
+
+  it('records the indexing of a file with each step it took, and not the file', async () => {
+    const res = endingResponse();
+    await handler(index('file-1'), res);
+
+    const call = await recordedIndex();
+    expect(call).toMatchObject({ p_action: 'index', p_surface: 'app', p_outcome: 'ok' });
+    expect(Object.keys(call.p_steps as object).sort()).toEqual([
+      'describe',
+      'embed',
+      'pieces',
+      'read',
+    ]);
+    const written = JSON.stringify(call);
+    for (const secret of ['photo.jpg', 'Prague', 'file-1']) expect(written).not.toContain(secret);
+    await vi.waitFor(() => expect(res.writableEnded).toBe(true));
+  });
+
+  it('records a file indexing will not take as a skip', async () => {
+    withFile({ type: 'application/zip', name: 'backup.zip' });
+    await handler(index('file-1'), endingResponse());
+    expect(await recordedIndex()).toMatchObject({ p_outcome: 'skip' });
+  });
+
+  it('records no request refused for what it asked', async () => {
+    const res = endingResponse();
+    await handler(index(), res);
+    expect(res.statusCode).toBe(400);
+    expect(res.writableEnded).toBe(true);
+    expect(rpc).not.toHaveBeenCalledWith('record_ai_call', expect.anything());
+  });
+
   it('embeds the name, the summary and the tags together, as a document', async () => {
     await handler(index('file-1'), mockResponse());
 

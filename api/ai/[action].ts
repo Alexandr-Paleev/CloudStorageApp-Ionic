@@ -435,9 +435,8 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
     const described = await step('describe', () =>
       backend.describe(file.name, (reading as Reading).source)
     );
-    const vector = await backend.embed(
-      embeddingInput(file, described.summary, described.tags),
-      'document'
+    const vector = await step('embed', () =>
+      backend.embed(embeddingInput(file, described.summary, described.tags), 'document')
     );
 
     const { error: writeError } = await supabase.from('file_embeddings').upsert(
