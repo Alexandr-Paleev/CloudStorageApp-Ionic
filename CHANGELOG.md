@@ -10,6 +10,21 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **Every AI call is recorded with what it cost and how long it took**
+  (stage 4 of the AI plan, migration 026). A question, a search and the
+  indexing of a file, from the app or from an assistant over MCP, now write
+  one row each: the time of every step (the embedding, the search for
+  pieces, the first word of the answer, the whole answer), the neurons
+  Workers AI reports for each request or the tokens Claude and Voyage
+  report, and how the call ended. The rows hold no account, no question and
+  no file name; what one account spent in a day is added to the counters
+  the daily limits already keep. A record that cannot be written is a
+  warning in Sentry and the answer goes out as before. Until now nothing
+  said what a question costs, or how much of the free 10,000 neurons a day
+  were left.
+
 ## [4.18.1] — 2026-11-28
 
 ### Fixed

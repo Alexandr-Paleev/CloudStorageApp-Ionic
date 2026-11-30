@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { reportUsage } from './ai-meter';
 import { ProviderNotConfigured } from '../../core/src/ai';
 import { ANSWER_SYSTEM, excerptTitle, type Excerpt } from './answer';
 
@@ -83,6 +84,10 @@ export async function* answerWithClaude(
   /* A refusal after the fallback as well ends the turn with no answer to show;
      saying so beats an empty bubble. */
   const final = await stream.finalMessage();
+  reportUsage({
+    inputTokens: final.usage?.input_tokens,
+    outputTokens: final.usage?.output_tokens,
+  });
   if (final.stop_reason === 'refusal') {
     throw new AnswerRefused('The model would not answer this question.');
   }

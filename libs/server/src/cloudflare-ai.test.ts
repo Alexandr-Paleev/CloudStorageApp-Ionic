@@ -8,7 +8,9 @@ import {
   embedMany,
   parseCaption,
   readEventStream,
+  usageOf,
 } from './cloudflare-ai';
+import { Meter, withMeter } from './ai-meter';
 
 const VECTOR = Array.from({ length: EMBEDDING_DIMENSIONS }, () => 0.01);
 
@@ -261,6 +263,23 @@ describe('readEventStream', () => {
     return out;
   };
 
+  /* The last event of a real answer, 2026-11-29 (mistral-small, max_tokens 5). */
+  it('reports what the answer cost, from its last event, to the call it is part of', async () => {
+    const meter = new Meter('ask', 'app', 'workers-ai');
+    const text = await withMeter(meter, () =>
+      read(
+        bytes(
+          'data: {"response":"Hi"}\n\n',
+          'data: {"response":"","usage":{"prompt_tokens":5,"completion_tokens":5,"total_tokens":10,"prompt_tokens_details":{"cached_tokens":0},"neurons":0.4118199981749058}}\n\n',
+          'data: [DONE]\n\n'
+        )
+      )
+    );
+    expect(text).toEqual(['Hi']);
+    const { neurons, inputTokens, outputTokens } = meter.record();
+    expect([neurons, inputTokens, outputTokens]).toEqual([0.4118199981749058, 5, 5]);
+  });
+
   it('reads the text of each event, until [DONE]', async () => {
     expect(
       await read(
@@ -355,5 +374,52 @@ describe('answer', () => {
       for await (const text of answer('S', 'U')) void text;
     };
     await expect(run()).rejects.toThrow(/Workers AI answered 500: .*Capacity/);
+  });
+});
+
+describe('usageOf', () => {
+  /* Real answers, 2026-11-29: an embedding reports in `meta`, a chat in `usage`. */
+  it('reads an embedding’s neurons and input tokens from its meta', () => {
+    expect(
+      usageOf({
+        meta: {
+          cost_metric_name_1: 'input_tokens',
+          cost_metric_value_1: 5,
+          cost_metric_name_2: null,
+          cost_metric_value_2: null,
+          neurons: 0.0053729396,
+        },
+        shape: [1, 1024],
+      })
+    ).toEqual({ neurons: 0.0053729396, inputTokens: 5, outputTokens: undefined });
+  });
+
+  it('reads a chat’s tokens and neurons from its usage', () => {
+    expect(
+      usageOf({ response: 'Hi', usage: { prompt_tokens: 5, completion_tokens: 5, neurons: 0.41 } })
+    ).toEqual({ neurons: 0.41, inputTokens: 5, outputTokens: 5 });
+  });
+
+  it('reads nothing from an answer that says nothing about its cost', () => {
+    expect(usageOf({ data: [] })).toEqual({
+      neurons: undefined,
+      inputTokens: undefined,
+      outputTokens: undefined,
+    });
+  });
+});
+
+describe('a metered call', () => {
+  it('is told the neurons of each embedding request', async () => {
+    answers({
+      success: true,
+      result: {
+        data: [VECTOR],
+        meta: { neurons: 0.005, cost_metric_name_1: 'input_tokens', cost_metric_value_1: 5 },
+      },
+    });
+    const meter = new Meter('embed', 'app', 'workers-ai');
+    await withMeter(meter, () => embed('rent'));
+    expect([meter.record().neurons, meter.record().inputTokens]).toEqual([0.005, 5]);
   });
 });

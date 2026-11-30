@@ -1,4 +1,5 @@
 import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL, ProviderNotConfigured } from '../../core/src/ai';
+import { reportUsage } from './ai-meter';
 
 /**
  * Texts in, one vector each.
@@ -72,7 +73,11 @@ async function batch(key: string, texts: string[], inputType: InputType): Promis
     throw new Error(`Voyage answered ${response.status}${body ? `: ${body}` : ''}`);
   }
 
-  const payload = (await response.json()) as { data?: { embedding?: unknown; index?: number }[] };
+  const payload = (await response.json()) as {
+    data?: { embedding?: unknown; index?: number }[];
+    usage?: { total_tokens?: number };
+  };
+  reportUsage({ inputTokens: payload.usage?.total_tokens });
   const rows = [...(payload.data ?? [])].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
   if (rows.length === 0) throw new Error('Voyage returned no embedding');
   if (rows.length !== texts.length) {
