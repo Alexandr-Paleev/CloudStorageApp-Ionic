@@ -11,6 +11,7 @@ import {
   tooManyRequests,
 } from '../../libs/server/src/rate-limit';
 import { applyCors } from '../../libs/server/src/cors';
+import { bodyOf } from '../../libs/server/src/route';
 import { ownerPrefix, ownsStoredPath } from '../../libs/core/src/stored-path';
 import { report } from '../../libs/server/src/report';
 import {
@@ -19,6 +20,13 @@ import {
   readUploadDescription,
   recordUpload,
 } from '../../libs/server/src/record-upload';
+import {
+  SIGNED_UPLOAD_LIFETIME_S,
+  TooManyOpenUploads,
+  claimAfterCleaning,
+  openUploadsFor,
+  settleUploads,
+} from '../../libs/server/src/upload-claims';
 
 /**
  * Three actions, one serverless function: /api/cloudinary/sign,
@@ -106,6 +114,45 @@ function cloudinaryMessage(error: unknown): string {
 }
 
 /**
+ * Cloudinary's three namespaces. The one an upload lands in is the address the
+ * browser posts to, not anything that is signed, so a public_id signed for one
+ * can be uploaded into each of them.
+ */
+const NAMESPACES = ['image', 'raw', 'video'] as const;
+
+/**
+ * Destroys the asset of a public_id in every namespace but `except`, through
+ * the Upload API, which has no hourly limit. 'not found' is done.
+ */
+async function destroyEverywhere(
+  cloudinary: {
+    uploader: {
+      destroy: (
+        publicId: string,
+        options: { resource_type: (typeof NAMESPACES)[number] }
+      ) => Promise<{ result?: string }>;
+    };
+  },
+  publicId: string,
+  except?: string
+): Promise<void> {
+  await Promise.all(
+    NAMESPACES.filter((namespace) => namespace !== except).map(async (resource_type) => {
+      let answer: { result?: string };
+      try {
+        answer = await cloudinary.uploader.destroy(publicId, { resource_type });
+      } catch (error) {
+        // Its message alone: the rejection carries the request.
+        throw new Error(cloudinaryMessage(error));
+      }
+      if (answer.result !== 'ok' && answer.result !== 'not found') {
+        throw new Error(`Cloudinary did not destroy an asset: ${answer.result}`);
+      }
+    })
+  );
+}
+
+/**
  * Authorizes one upload into the caller's own folder.
  *
  * Replaces an unsigned upload preset. That preset let anything with the cloud
@@ -114,13 +161,13 @@ function cloudinaryMessage(error: unknown): string {
  * path production actually uses for images.
  */
 async function signUpload(req: VercelRequest, res: VercelResponse, userId: string): Promise<void> {
-  const { fileName, size, contentType } = req.body as {
-    fileName?: string;
-    size?: number;
-    contentType?: string;
+  const { fileName, size, contentType } = bodyOf(req) as {
+    fileName?: unknown;
+    size?: unknown;
+    contentType?: unknown;
   };
 
-  if (!fileName) {
+  if (typeof fileName !== 'string' || !fileName) {
     res.status(400).json({ message: 'fileName is required' });
     return;
   }
@@ -130,7 +177,8 @@ async function signUpload(req: VercelRequest, res: VercelResponse, userId: strin
     return;
   }
 
-  const rejection = quotaRejection(await readQuota(userId), size);
+  const quota = await readQuota(userId);
+  const rejection = quotaRejection(quota, size);
   if (rejection) {
     res.status(413).json({ message: rejection });
     return;
@@ -159,7 +207,10 @@ async function signUpload(req: VercelRequest, res: VercelResponse, userId: strin
   // what binds the asset to its owner — /api/cloudinary/delete checks exactly
   // this prefix before destroying anything.
   const timestamp = Math.round(Date.now() / 1000);
-  const resourceType = resourceTypeFor(fileName, contentType);
+  const resourceType = resourceTypeFor(
+    fileName,
+    typeof contentType === 'string' ? contentType : undefined
+  );
   const params = {
     // The owner's prefix as Cloudinary wants a folder: without the slash.
     folder: ownerPrefix('cloudinary', userId).replace(/\/$/, ''),
@@ -168,6 +219,27 @@ async function signUpload(req: VercelRequest, res: VercelResponse, userId: strin
     tags: `user_${userId}`,
     timestamp,
   };
+
+  /* Claimed before it is signed, in the database every instance reads (ADR
+     0021). The size above is only what the browser says, and an upload that
+     never asks `confirm` is counted by nothing, so what bounds it is the
+     number an account may leave open. What its stale claims left behind
+     goes first, in every namespace. */
+  try {
+    await claimAfterCleaning(
+      userId,
+      'cloudinary',
+      `${params.folder}/${params.public_id}`,
+      { limit: openUploadsFor(quota.demo), lifetimeSeconds: SIGNED_UPLOAD_LIFETIME_S },
+      (leftover) => destroyEverywhere(cloudinary, leftover)
+    );
+  } catch (error) {
+    if (error instanceof TooManyOpenUploads) {
+      tooManyRequests(res, error.retryAfterSeconds, error.message);
+      return;
+    }
+    throw error;
+  }
 
   res.status(200).json({
     ...params,
@@ -197,9 +269,9 @@ async function signUpload(req: VercelRequest, res: VercelResponse, userId: strin
  * the account uncounted, and the browser is about to be told it failed.
  */
 async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { publicId, resourceType } = req.body as { publicId?: string; resourceType?: string };
+  const { publicId, resourceType } = bodyOf(req);
 
-  if (!publicId) {
+  if (typeof publicId !== 'string' || !publicId) {
     res.status(400).json({ message: 'publicId is required' });
     return;
   }
@@ -229,13 +301,14 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
 
   const cloudinary = (await import('cloudinary')).v2;
   configureCloudinary(cloudinary);
-  /* An asset that is not recorded is destroyed. A failure to destroy it is
-     reported and does not replace the answer: the browser still needs to hear
-     why its upload was refused, and the nightly reconciliation will find the
-     asset either way. */
+  /* An asset that is not recorded is destroyed, in every namespace its
+     signature could have reached, and its claim settled. A failure to destroy
+     it is reported and does not replace the answer: the browser still needs to
+     hear why its upload was refused, and the claim, left open, has what is
+     left removed before the account's next signature (ADR 0021). */
   const discard = async () => {
     try {
-      await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
+      await destroyEverywhere(cloudinary, publicId);
     } catch (error) {
       await report(
         new Error(`Could not destroy an unrecorded asset: ${cloudinaryMessage(error)}`),
@@ -244,7 +317,9 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
           userId,
         }
       );
+      return;
     }
+    await settleUploads(userId, 'cloudinary', [publicId]);
   };
 
   let asset: { bytes: number; secure_url: string };
@@ -284,6 +359,20 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
       storagePath: publicId,
       storageType: 'cloudinary',
     });
+    /* Recorded: the claim is settled, and the same public_id is destroyed in
+       the two namespaces it was not confirmed in, where only a second upload
+       with this signature could have put anything. Neither failure undoes the
+       file: a claim left open is settled by the row (stale_upload_claims).
+       What stays in another namespace, or is put there with the signature
+       later in its hour, is not removed at night either: it has this row's
+       name, so the reconciliation weighs the row by it (the last namespace it
+       lists, video) and the account's quota pays for it (ADR 0021). */
+    await Promise.all([
+      settleUploads(userId, 'cloudinary', [publicId]),
+      destroyEverywhere(cloudinary, publicId, resourceType).catch((error: unknown) =>
+        report(error, { route: 'cloudinary/confirm', userId, level: 'warning' })
+      ),
+    ]);
     res.status(201).json(row);
   } catch (error) {
     await discard();
@@ -398,9 +487,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    const { publicId, resourceType } = req.body as { publicId?: string; resourceType?: string };
+    const { publicId, resourceType } = bodyOf(req) as { publicId?: unknown; resourceType?: string };
 
-    if (!publicId) {
+    if (typeof publicId !== 'string' || !publicId) {
       res.status(400).json({ message: 'publicId is required' });
       return;
     }

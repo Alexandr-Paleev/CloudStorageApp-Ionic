@@ -15,6 +15,7 @@ import {
   tooManyRequests,
 } from '../libs/server/src/rate-limit';
 import { applyCors } from '../libs/server/src/cors';
+import { bodyOf, isMalformedValue } from '../libs/server/src/route';
 import { SITE_ORIGIN } from '../libs/core/src/origins';
 import { shareLinkUrl } from '../libs/core/src/share-link';
 import { signOwnedPath } from '../libs/server/src/sign-owned-path';
@@ -137,9 +138,9 @@ async function createLink(req: VercelRequest, res: VercelResponse) {
     );
   }
 
-  const { fileId, expiresInDays } = req.body as { fileId?: string; expiresInDays?: number };
+  const { fileId, expiresInDays } = bodyOf(req);
 
-  if (!fileId) {
+  if (typeof fileId !== 'string' || !fileId) {
     return res.status(400).json({ message: 'fileId is required' });
   }
 
@@ -152,8 +153,11 @@ async function createLink(req: VercelRequest, res: VercelResponse) {
     .eq('user_id', userId)
     .limit(1);
 
-  if (fileError) throw new Error(`Failed to read file: ${fileError.message}`);
-  if (!files || files.length === 0) {
+  if (fileError && !isMalformedValue(fileError)) {
+    throw new Error(`Failed to read file: ${fileError.message}`);
+  }
+  // An id that is not a uuid names no file (22P02), and is answered as one that names nobody's.
+  if (fileError || !files || files.length === 0) {
     return res.status(404).json({ message: 'File not found' });
   }
 
@@ -279,8 +283,10 @@ async function revokeLink(req: VercelRequest, res: VercelResponse) {
     .eq('created_by', userId)
     .select('id');
 
-  if (error) throw new Error(`Failed to revoke share link: ${error.message}`);
-  if (!data || data.length === 0) {
+  if (error && !isMalformedValue(error)) {
+    throw new Error(`Failed to revoke share link: ${error.message}`);
+  }
+  if (error || !data || data.length === 0) {
     return res.status(404).json({ message: 'Share link not found' });
   }
 
@@ -320,6 +326,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const message = error instanceof Error ? error.message : 'Internal server error';
     console.error('Share error:', error);
     if (!(error instanceof AuthError)) await report(error, { route: 'share' });
-    return res.status(error instanceof AuthError ? 401 : 500).json({ message });
+    /* Opening a link is anyone's, and what the database said is in the report,
+       not for whoever holds the link. The owner, making or revoking one, is
+       told what failed. */
+    const told =
+      req.method === 'GET' ? 'The link could not be opened. Try again in a moment.' : message;
+    return res.status(error instanceof AuthError ? 401 : 500).json({ message: told });
   }
 }

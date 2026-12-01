@@ -33,6 +33,19 @@ vi.mock('../../libs/server/src/r2', () => ({
   getR2BucketName: () => 'test-bucket',
 }));
 
+/* Claims (ADR 0021) are the database's: stood in for here, and tested in
+   libs/server/src/upload-claims.test.ts. */
+const claims = vi.hoisted(() => ({
+  claimAfterCleaning: vi.fn(async (..._args: unknown[]) => undefined),
+  settleUploads: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock('../../libs/server/src/upload-claims', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../libs/server/src/upload-claims')>()),
+  claimAfterCleaning: (...args: unknown[]) => claims.claimAfterCleaning(...args),
+  settleUploads: (...args: unknown[]) => claims.settleUploads(...args),
+}));
+
 vi.mock('@aws-sdk/s3-request-presigner', () => ({
   getSignedUrl: () => Promise.resolve('https://r2.example/large.bin?signature=x'),
 }));
@@ -198,5 +211,55 @@ describe('r2 confirm: the server weighs an upload and records it', () => {
       expect.objectContaining({ message: 'delete failed' }),
       expect.objectContaining({ route: 'r2/confirm' })
     );
+  });
+});
+
+describe('r2 confirm: the claim of an upload settles with it (ADR 0021)', () => {
+  it('settles the claim of what it records', async () => {
+    await handler(confirm(), mockResponse());
+
+    expect(claims.settleUploads).toHaveBeenCalledWith('user-1', 'r2', [KEY]);
+  });
+
+  it('settles the claim of what it refused and deleted', async () => {
+    db.client = mockSupabase({
+      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      profiles: { data: [{ storage_limit: 10 * MB, bytes_used: 0 }] } as TableAnswer,
+    }).client;
+
+    await handler(confirm(), mockResponse());
+
+    expect(claims.settleUploads).toHaveBeenCalledWith('user-1', 'r2', [KEY]);
+  });
+
+  it('leaves the claim open when the refused object could not be deleted', async () => {
+    db.client = mockSupabase({
+      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      profiles: { data: [{ storage_limit: 10 * MB, bytes_used: 0 }] } as TableAnswer,
+    }).client;
+    send.mockImplementation((command: unknown) => {
+      if (command instanceof HeadObjectCommand) return Promise.resolve({ ContentLength: 40 * MB });
+      if (command instanceof DeleteObjectCommand) return Promise.reject(new Error('R2 is down'));
+      return Promise.resolve({});
+    });
+
+    await handler(confirm(), mockResponse());
+
+    expect(claims.settleUploads).not.toHaveBeenCalled();
+  });
+
+  it('leaves the claim open for an object R2 does not hold yet', async () => {
+    send.mockImplementation((command: unknown) => {
+      if (command instanceof HeadObjectCommand) {
+        return Promise.reject(Object.assign(new Error('Not Found'), { name: 'NotFound' }));
+      }
+      return Promise.resolve({});
+    });
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(claims.settleUploads).not.toHaveBeenCalled();
   });
 });

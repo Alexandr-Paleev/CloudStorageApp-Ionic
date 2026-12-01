@@ -18,6 +18,19 @@ vi.mock('../../libs/server/src/r2', () => ({
   getR2BucketName: () => 'bucket',
 }));
 
+/* Claims (ADR 0021) are the database's: stood in for here, and tested in
+   libs/server/src/upload-claims.test.ts. */
+const claims = vi.hoisted(() => ({
+  claimAfterCleaning: vi.fn(async (..._args: unknown[]) => undefined),
+  settleUploads: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock('../../libs/server/src/upload-claims', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../libs/server/src/upload-claims')>()),
+  claimAfterCleaning: (...args: unknown[]) => claims.claimAfterCleaning(...args),
+  settleUploads: (...args: unknown[]) => claims.settleUploads(...args),
+}));
+
 import handler from './[action]';
 
 const del = (key?: string) => mockRequest({ query: { action: 'delete' }, body: { key } });
