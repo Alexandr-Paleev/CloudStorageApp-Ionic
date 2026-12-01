@@ -70,6 +70,13 @@ claims at a time.**
 
 ## Consequences
 
+- **A signature still works for the rest of its hour after its upload is
+  confirmed.** Used again for another namespace, it makes an asset under a
+  recorded name: no claim is open for it, and the reconciliation removes
+  nothing that has a row's name. It weighs the row by that name instead, by
+  the last namespace it lists (video), so the account's quota pays for what
+  was put there, from the next night. Bounded by the quota, like any upload;
+  removed only with the account's folder.
 - **What an account can leave uncounted at once is its open claims**: five
   uploads, two for a demo, each at most what the provider takes in one file. A
   demo account is erased with its folder when its place is taken or its day is

@@ -358,9 +358,11 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
     /* Recorded: the claim is settled, and the same public_id is destroyed in
        the two namespaces it was not confirmed in, where only a second upload
        with this signature could have put anything. Neither failure undoes the
-       file: a claim left open is settled by the row (stale_upload_claims), and
-       what stays in another namespace is reported and left to the nightly
-       reconciliation. */
+       file: a claim left open is settled by the row (stale_upload_claims).
+       What stays in another namespace, or is put there with the signature
+       later in its hour, is not removed at night either: it has this row's
+       name, so the reconciliation weighs the row by it (the last namespace it
+       lists, video) and the account's quota pays for it (ADR 0021). */
     await Promise.all([
       settleUploads(userId, 'cloudinary', [publicId]),
       destroyEverywhere(cloudinary, publicId, resourceType).catch((error: unknown) =>
