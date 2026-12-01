@@ -1753,3 +1753,58 @@ describe('the protected resource metadata (ADR 0020)', () => {
     expect(header(post, 'Allow')).toBe('GET');
   });
 });
+
+/* A POST with no JSON reaches the function with `undefined` for a body, and
+   each action took its fields straight off it: a TypeError, answered 500 and
+   reported as a failure, for what was the caller's mistake. */
+describe('a body that cannot be a request is refused, not failed', () => {
+  it.each([
+    ['index', 'fileId is required'],
+    ['embed', 'text is required'],
+    ['ask', 'question is required'],
+  ])('%s with no body at all', async (action, message) => {
+    const res = mockResponse();
+
+    await handler(mockRequest({ query: { action }, body: undefined }), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ message });
+  });
+
+  it('answers 404 to a file id the database cannot read as one', async () => {
+    db.client = mockSupabase({
+      files: {
+        error: { message: 'invalid input syntax for type uuid: "x"', code: '22P02' } as {
+          message: string;
+        },
+      },
+    }).client;
+    const res = mockResponse();
+
+    await handler(index('x'), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ message: 'File not found' });
+  });
+});
+
+describe('the protected resource metadata, where it is not configured', () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('answers 500, rather than throwing out of the function', async () => {
+    vi.stubEnv('SUPABASE_URL', '');
+    const res = mockResponse();
+
+    await handler(
+      mockRequest({
+        method: 'GET',
+        query: { action: 'resource' },
+        headers: { host: 'app.example' },
+      }),
+      res
+    );
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toEqual({ message: 'Where to sign in is not configured here' });
+  });
+});

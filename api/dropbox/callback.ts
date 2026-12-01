@@ -4,6 +4,7 @@ import { getAppUrl } from '../../libs/server/src/app-url';
 import { assertSameOrigin, exchangeCode } from '../../libs/server/src/dropbox';
 import { applyCors } from '../../libs/server/src/cors';
 import { report } from '../../libs/server/src/report';
+import { bodyOf } from '../../libs/server/src/route';
 
 /**
  * Exchanges the OAuth code for tokens and keeps the refresh token here.
@@ -24,13 +25,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const userId = await authenticateUser(req);
 
-    const { code, codeVerifier, redirectUri } = req.body as {
-      code?: string;
-      codeVerifier?: string;
-      redirectUri?: string;
-    };
+    const { code, codeVerifier, redirectUri } = bodyOf(req);
 
-    if (!code || !codeVerifier || !redirectUri) {
+    if (
+      typeof code !== 'string' ||
+      !code ||
+      typeof codeVerifier !== 'string' ||
+      !codeVerifier ||
+      typeof redirectUri !== 'string' ||
+      !redirectUri
+    ) {
       return res.status(400).json({ message: 'code, codeVerifier and redirectUri are required' });
     }
 

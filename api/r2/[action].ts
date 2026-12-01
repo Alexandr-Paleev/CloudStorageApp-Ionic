@@ -24,6 +24,7 @@ import {
   tooManyRequests,
 } from '../../libs/server/src/rate-limit';
 import { applyCors } from '../../libs/server/src/cors';
+import { actionOf, bodyOf, pickAction } from '../../libs/server/src/route';
 import { ownerPrefix, ownsStoredPath } from '../../libs/core/src/stored-path';
 import { report } from '../../libs/server/src/report';
 import {
@@ -122,13 +123,13 @@ async function claimed(
 }
 
 async function presignUpload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { fileName, contentType, size } = req.body as {
-    fileName?: string;
-    contentType?: string;
-    size?: number;
+  const { fileName, contentType, size } = bodyOf(req) as {
+    fileName?: unknown;
+    contentType?: unknown;
+    size?: unknown;
   };
 
-  if (!fileName) return bad(res, 'fileName is required');
+  if (typeof fileName !== 'string' || !fileName) return bad(res, 'fileName is required');
   if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) {
     return bad(res, 'size (in bytes) is required');
   }
@@ -160,7 +161,7 @@ async function presignUpload(req: VercelRequest, res: VercelResponse, userId: st
   const command = new PutObjectCommand({
     Bucket: getR2BucketName(),
     Key: key,
-    ContentType: contentType || 'application/octet-stream',
+    ContentType: (typeof contentType === 'string' && contentType) || 'application/octet-stream',
     // Lands in X-Amz-SignedHeaders, so the approved size cannot be exceeded
     // after the URL has been handed out.
     ContentLength: size,
@@ -171,9 +172,9 @@ async function presignUpload(req: VercelRequest, res: VercelResponse, userId: st
 }
 
 async function presignDownload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key } = req.body as { key?: string };
+  const { key } = bodyOf(req);
 
-  if (!key) return bad(res, 'key is required');
+  if (typeof key !== 'string' || !key) return bad(res, 'key is required');
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   /* An hour, and not the caller's to choose. Nothing in the app asks for
@@ -186,9 +187,9 @@ async function presignDownload(req: VercelRequest, res: VercelResponse, userId: 
 }
 
 async function deleteObject(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key } = req.body as { key?: string };
+  const { key } = bodyOf(req);
 
-  if (!key) return bad(res, 'key is required');
+  if (typeof key !== 'string' || !key) return bad(res, 'key is required');
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   await getS3Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: key }));
@@ -205,13 +206,13 @@ async function deleteObject(req: VercelRequest, res: VercelResponse, userId: str
  * exists (docs/decisions/0004-quota-lives-in-the-database.md).
  */
 async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { fileName, contentType, size } = req.body as {
-    fileName?: string;
-    contentType?: string;
-    size?: number;
+  const { fileName, contentType, size } = bodyOf(req) as {
+    fileName?: unknown;
+    contentType?: unknown;
+    size?: unknown;
   };
 
-  if (!fileName) return bad(res, 'fileName is required');
+  if (typeof fileName !== 'string' || !fileName) return bad(res, 'fileName is required');
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
     return bad(res, 'size (in bytes) is required');
   }
@@ -240,7 +241,7 @@ async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: 
     new CreateMultipartUploadCommand({
       Bucket: getR2BucketName(),
       Key: key,
-      ContentType: contentType || 'application/octet-stream',
+      ContentType: (typeof contentType === 'string' && contentType) || 'application/octet-stream',
     })
   );
 
@@ -261,13 +262,11 @@ async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: 
  * asking again is one round trip, and re-signing is free.
  */
 async function multipartSign(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key, uploadId, partNumbers } = req.body as {
-    key?: string;
-    uploadId?: string;
-    partNumbers?: unknown;
-  };
+  const { key, uploadId, partNumbers } = bodyOf(req);
 
-  if (!key || !uploadId) return bad(res, 'key and uploadId are required');
+  if (typeof key !== 'string' || !key || typeof uploadId !== 'string' || !uploadId) {
+    return bad(res, 'key and uploadId are required');
+  }
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   if (!Array.isArray(partNumbers) || partNumbers.length === 0) {
@@ -322,23 +321,32 @@ async function multipartSign(req: VercelRequest, res: VercelResponse, userId: st
  * producing a half-assembled object.
  */
 async function multipartComplete(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key, uploadId, parts } = req.body as {
-    key?: string;
-    uploadId?: string;
-    parts?: { partNumber?: number; etag?: string }[];
+  const { key, uploadId, parts } = bodyOf(req) as {
+    key?: unknown;
+    uploadId?: unknown;
+    parts?: unknown;
   };
 
-  if (!key || !uploadId) return bad(res, 'key and uploadId are required');
+  if (typeof key !== 'string' || !key || typeof uploadId !== 'string' || !uploadId) {
+    return bad(res, 'key and uploadId are required');
+  }
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
   if (!Array.isArray(parts) || parts.length === 0) {
     return bad(res, 'parts must be a non-empty array');
   }
 
-  const ordered = [...parts].sort((a, b) => (a.partNumber || 0) - (b.partNumber || 0));
-
-  if (!ordered.every((p) => typeof p.partNumber === 'number' && typeof p.etag === 'string')) {
+  /* Checked before sorting, which reads every part: a null among them was a
+     TypeError there. */
+  const valid = (p: unknown): p is { partNumber: number; etag: string } =>
+    p !== null &&
+    typeof p === 'object' &&
+    typeof (p as { partNumber?: unknown }).partNumber === 'number' &&
+    typeof (p as { etag?: unknown }).etag === 'string';
+  if (!parts.every(valid)) {
     return bad(res, 'every part needs a partNumber and an etag');
   }
+
+  const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber);
 
   const client = getS3Client();
   const Bucket = getR2BucketName();
@@ -397,9 +405,11 @@ async function multipartComplete(req: VercelRequest, res: VercelResponse, userId
  * the bucket, billable, until the lifecycle rule sweeps them.
  */
 async function multipartAbort(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key, uploadId } = req.body as { key?: string; uploadId?: string };
+  const { key, uploadId } = bodyOf(req);
 
-  if (!key || !uploadId) return bad(res, 'key and uploadId are required');
+  if (typeof key !== 'string' || !key || typeof uploadId !== 'string' || !uploadId) {
+    return bad(res, 'key and uploadId are required');
+  }
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   await getS3Client().send(
@@ -428,9 +438,9 @@ async function multipartAbort(req: VercelRequest, res: VercelResponse, userId: s
  * folder that is not there, it would otherwise stay in the bucket, billable.
  */
 async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key } = req.body as { key?: string };
+  const { key } = bodyOf(req);
 
-  if (!key) return bad(res, 'key is required');
+  if (typeof key !== 'string' || !key) return bad(res, 'key is required');
   const read = readUploadDescription(req.body);
   if ('problem' in read) return bad(res, read.problem);
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
@@ -523,8 +533,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
   }
 
-  const name = Array.isArray(req.query.action) ? req.query.action[0] : req.query.action;
-  const action = ACTIONS[name ?? ''];
+  const name = actionOf(req);
+  /* Own keys only (route.ts): `constructor` is on every object, and was
+     called as an action that never answered. */
+  const action = pickAction(ACTIONS, name);
 
   if (!action) {
     return res.status(404).json({ message: `Unknown action "${name ?? ''}"` });
