@@ -25,6 +25,18 @@ reasoning behind the larger decisions lives in
   said what a question costs, or how much of the free 10,000 neurons a day
   were left.
 
+### Changed
+
+- **The privacy policy says what the AI features send, and to whom.** It said
+  indexing sent a file's first kilobytes; since questions (ADR 0019) a file's
+  whole text, as far as some 80,000 characters, is cut into pieces and sent to
+  be represented, a PDF goes to Cloudflare's conversion first, and a question
+  is sent with the pieces it is answered from. Assistants connected through
+  MCP (ADR 0020), and what the AI records keep, are said too.
+- **The day's AI counters are kept ninety days, and deleted with the account**
+  (migration 028). They hold the account's id, and nothing cleared them: a
+  deleted account's id stayed in them for good.
+
 ## [4.18.1] — 2026-11-28
 
 ### Fixed

@@ -44,6 +44,8 @@ const { admin, storage, table, providers, report } = vi.hoisted(() => ({
 vi.mock('../../libs/server/src/auth', () => ({
   supabase: {
     auth: { admin },
+    // The erase forgets the account's AI counters (028).
+    rpc: async () => ({ data: null, error: null }),
     storage: { from: () => storage },
     from: (name: string) => ({
       insert: (args: unknown) => {

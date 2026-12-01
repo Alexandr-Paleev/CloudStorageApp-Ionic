@@ -1,6 +1,6 @@
 # Privacy Policy for Cloud Storage App
 
-**Last Updated:** November 5, 2026
+**Last Updated:** November 30, 2026
 
 ## Introduction
 
@@ -44,30 +44,50 @@ Your data is stored securely using:
 - **Google Drive** (optional, with your explicit consent)
 - **Cloudflare R2** and **Dropbox** (coming soon)
 
-### Semantic search, and what it sends where
+### Semantic search, questions, and what they send where
 
 If this deployment has semantic search switched on, asking to index a file
-sends **that file's name and contents** — the image itself, or the first few
-kilobytes of a text file — to the model provider the deployment is configured
-for: Anthropic, or Cloudflare Workers AI. The provider returns one sentence
-describing the file and a few tags. The name, the sentence and the tags are
-then turned into a numeric representation, by Voyage AI when the model is
-Anthropic's and by Cloudflare Workers AI otherwise. The sentence, the tags and
-the representation are stored next to your file's row and are readable only
-by you. A search by meaning sends the words you search for to the same
-service, to be turned into the same kind of representation.
+sends **that file's name and contents** to the model provider the deployment
+is configured for: Anthropic, or Cloudflare Workers AI.
+
+- **To describe the file**: the image itself, or the first few kilobytes of its text. The provider returns one sentence describing the file and a few tags.
+- **To read a PDF**: where the deployment uses Cloudflare, the whole PDF is sent to Cloudflare's document conversion first, which returns its text.
+- **To answer questions about it later**: its text, as far as some 80,000 characters, is cut into pieces of up to 400 characters, and each piece, with the file's name, is turned into a numeric representation. A file with no text is represented by its sentence.
+
+The representations are made by Voyage AI when the model is Anthropic's and by
+Cloudflare Workers AI otherwise. The sentence, the tags, the pieces and the
+representations are stored next to your file's row and are readable only by
+you. A search by meaning sends the words you search for to the same service,
+to be turned into the same kind of representation.
+
+**A question about your files** sends the question and up to eight of those
+pieces, the ones nearest to it, to the model provider, which writes the
+answer. Neither the question nor the answer is stored.
 
 Indexing never happens on its own. It runs when you press the button that
 offers it, on the files you own, and files kept in your own Google Drive or
 Dropbox are never sent anywhere. Nothing is sent when the feature is switched
 off, which is the default.
 
+### Assistants you connect
+
+You can let an AI assistant, such as Claude, read your files. It asks on a
+page of the app, which names it, and nothing is shared until you allow it
+there. Once allowed, it can list your files and folders, with their names,
+types, sizes and dates, search them by meaning, and ask questions of them, which
+gives it the answer and the pieces it came from. It cannot upload, change,
+delete or share a file, or see your plan or your share links. What it reads
+goes to the assistant and to whoever runs it, under their own privacy policy.
+You can take its access back at any time, from the Account page. A demo
+account cannot connect one.
+
 ## Data Sharing
 
 We **DO NOT** sell your personal information. We may share data with:
 - **Service providers** (Vercel, Supabase, Cloudinary, Stripe, Sentry) - only as necessary to provide the Service
 - **Analytics** (Google Analytics, Hotjar) - only once you have accepted them in the app
-- **Model providers** (Anthropic with Voyage AI, or Cloudflare Workers AI) - only the name and contents of a file you have asked to index and the words of a search by meaning, and only while semantic search is enabled on this deployment
+- **Model providers** (Anthropic with Voyage AI, or Cloudflare Workers AI) - only the name and contents of a file you have asked to index, the words of a search by meaning, and a question with the pieces of your files it is answered from, and only while semantic search is enabled on this deployment
+- **Assistants you connect** - only what you allowed one to read, and only until you take its access back
 - **Law enforcement** - if required by law
 - **Business transfers** - in case of merger or acquisition
 
@@ -90,6 +110,7 @@ Contact us at: [paleev045@gmail.com](mailto:paleev045@gmail.com) (or via GitHub 
 - **Files**: Retained until you delete them or close your account
 - **Demo accounts**: Kept for up to 24 hours, then deleted with their files when the next demo account is opened. While every demo place is taken, one that is more than an hour old is deleted sooner, to make room for the next visitor
 - **Logs**: Kept by the hosting (Vercel) and the error reporting (Sentry) for as long as their plans keep them
+- **AI usage**: Every indexing, search by meaning and question is recorded with how long it took and what the provider said it cost, without your account, the question or a file's name, for 90 days. How many of each your account made in a day is kept for 90 days to hold the daily limits, and deleted with your account
 
 ## Security
 
@@ -128,9 +149,9 @@ We use the following third-party services:
 - **Stripe** - [Privacy Policy](https://stripe.com/privacy)
 - **Google Analytics** - [Privacy Policy](https://policies.google.com/privacy)
 - **Hotjar** - [Privacy Policy](https://www.hotjar.com/legal/policies/privacy/)
-- **Anthropic** (semantic search, when it is switched on) - [Privacy Policy](https://www.anthropic.com/legal/privacy)
-- **Voyage AI** (semantic search, when it is switched on) - [Privacy Policy](https://www.voyageai.com/privacy)
-- **Cloudflare Workers AI** (semantic search, when it is switched on) - [Privacy Policy](https://www.cloudflare.com/privacypolicy/)
+- **Anthropic** (semantic search and questions, when they are switched on) - [Privacy Policy](https://www.anthropic.com/legal/privacy)
+- **Voyage AI** (semantic search and questions, when they are switched on) - [Privacy Policy](https://www.voyageai.com/privacy)
+- **Cloudflare Workers AI** (semantic search, questions and reading PDFs, when they are switched on) - [Privacy Policy](https://www.cloudflare.com/privacypolicy/)
 
 ## Contact Us
 
