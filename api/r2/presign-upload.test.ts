@@ -7,6 +7,11 @@ import {
 } from '../../libs/server/src/test-utils';
 import { TIER_LIMITS } from '../../libs/core/src/tiers';
 import { PRESIGN_IP_LIMIT, PRESIGN_LIMIT, resetRateLimits } from '../../libs/server/src/rate-limit';
+import {
+  OPEN_UPLOADS,
+  SIGNED_UPLOAD_LIFETIME_S,
+  TooManyOpenUploads,
+} from '../../libs/server/src/upload-claims';
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -31,6 +36,19 @@ vi.mock('../../libs/server/src/auth', () => ({
 vi.mock('../../libs/server/src/r2', () => ({
   getS3Client: () => ({}),
   getR2BucketName: () => 'test-bucket',
+}));
+
+/* Claims (ADR 0021) are the database's: stood in for here, and tested in
+   libs/server/src/upload-claims.test.ts. */
+const claims = vi.hoisted(() => ({
+  claimAfterCleaning: vi.fn(async (..._args: unknown[]) => undefined),
+  settleUploads: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock('../../libs/server/src/upload-claims', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../libs/server/src/upload-claims')>()),
+  claimAfterCleaning: (...args: unknown[]) => claims.claimAfterCleaning(...args),
+  settleUploads: (...args: unknown[]) => claims.settleUploads(...args),
 }));
 
 vi.mock('@aws-sdk/s3-request-presigner', () => ({
@@ -297,5 +315,44 @@ describe('presign-upload: rate limiting', () => {
     await handler(upload(), res);
 
     expect(res.statusCode).toBe(413);
+  });
+});
+
+describe('presign-upload: an upload is claimed until it is confirmed (ADR 0021)', () => {
+  it('claims the key it signs, for the hour a PUT is signed and some', async () => {
+    const res = mockResponse();
+
+    await handler(withAction({ body: { fileName: 'a.pdf', size: 1 } }), res);
+
+    expect(res.statusCode).toBe(200);
+    const { key } = res.body as { key: string };
+    expect(claims.claimAfterCleaning).toHaveBeenCalledWith(
+      'user-1',
+      'r2',
+      key,
+      { limit: OPEN_UPLOADS, lifetimeSeconds: SIGNED_UPLOAD_LIFETIME_S },
+      expect.any(Function)
+    );
+  });
+
+  it('signs nothing while too many uploads are open, and says when to come back', async () => {
+    claims.claimAfterCleaning.mockRejectedValueOnce(new TooManyOpenUploads(900));
+    const res = mockResponse();
+
+    await handler(withAction({ body: { fileName: 'a.pdf', size: 1 } }), res);
+
+    expect(res.statusCode).toBe(429);
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '900');
+    expect(signedCommands).toHaveLength(0);
+  });
+
+  it('claims nothing for an upload that would not fit', async () => {
+    account(TIER_LIMITS.free.storage_limit, TIER_LIMITS.free.storage_limit);
+    const res = mockResponse();
+
+    await handler(withAction({ body: { fileName: 'a.pdf', size: 1 } }), res);
+
+    expect(res.statusCode).toBe(413);
+    expect(claims.claimAfterCleaning).not.toHaveBeenCalled();
   });
 });

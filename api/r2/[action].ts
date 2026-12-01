@@ -24,6 +24,7 @@ import {
   tooManyRequests,
 } from '../../libs/server/src/rate-limit';
 import { applyCors } from '../../libs/server/src/cors';
+import { actionOf, bodyOf, pickAction } from '../../libs/server/src/route';
 import { ownerPrefix, ownsStoredPath } from '../../libs/core/src/stored-path';
 import { report } from '../../libs/server/src/report';
 import {
@@ -32,6 +33,14 @@ import {
   readUploadDescription,
   recordUpload,
 } from '../../libs/server/src/record-upload';
+import {
+  RESUMABLE_UPLOAD_LIFETIME_S,
+  SIGNED_UPLOAD_LIFETIME_S,
+  TooManyOpenUploads,
+  claimAfterCleaning,
+  openUploadsFor,
+  settleUploads,
+} from '../../libs/server/src/upload-claims';
 
 /**
  * Everything R2, behind one serverless function.
@@ -86,14 +95,41 @@ function bad(res: VercelResponse, message: string) {
   return res.status(400).json({ message });
 }
 
+/**
+ * Claims the upload about to be signed (ADR 0021), after removing what the
+ * account's stale claims left in the bucket. Answers 429 and returns false
+ * while the account holds as many open uploads as it may.
+ */
+async function claimed(
+  res: VercelResponse,
+  userId: string,
+  key: string,
+  options: { limit: number; lifetimeSeconds: number }
+): Promise<boolean> {
+  try {
+    await claimAfterCleaning(userId, 'r2', key, options, async (leftover) => {
+      await getS3Client().send(
+        new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: leftover })
+      );
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof TooManyOpenUploads) {
+      tooManyRequests(res, error.retryAfterSeconds, error.message);
+      return false;
+    }
+    throw error;
+  }
+}
+
 async function presignUpload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { fileName, contentType, size } = req.body as {
-    fileName?: string;
-    contentType?: string;
-    size?: number;
+  const { fileName, contentType, size } = bodyOf(req) as {
+    fileName?: unknown;
+    contentType?: unknown;
+    size?: unknown;
   };
 
-  if (!fileName) return bad(res, 'fileName is required');
+  if (typeof fileName !== 'string' || !fileName) return bad(res, 'fileName is required');
   if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) {
     return bad(res, 'size (in bytes) is required');
   }
@@ -109,15 +145,23 @@ async function presignUpload(req: VercelRequest, res: VercelResponse, userId: st
   // Refuse before the bytes travel. This is not the last line of defence —
   // that is the trigger on public.files, which also covers the providers
   // that upload straight from the browser and never reach this handler.
-  const rejection = quotaRejection(await readQuota(userId), size);
+  const quota = await readQuota(userId);
+  const rejection = quotaRejection(quota, size);
   if (rejection) return res.status(413).json({ message: rejection });
 
   const key = newKey(userId, fileName);
 
+  /* The PUT binds its size, but an upload that never asks `confirm` is still
+     counted by nothing: claimed first, as every signature is. */
+  const limit = openUploadsFor(quota.demo);
+  if (!(await claimed(res, userId, key, { limit, lifetimeSeconds: SIGNED_UPLOAD_LIFETIME_S }))) {
+    return;
+  }
+
   const command = new PutObjectCommand({
     Bucket: getR2BucketName(),
     Key: key,
-    ContentType: contentType || 'application/octet-stream',
+    ContentType: (typeof contentType === 'string' && contentType) || 'application/octet-stream',
     // Lands in X-Amz-SignedHeaders, so the approved size cannot be exceeded
     // after the URL has been handed out.
     ContentLength: size,
@@ -128,9 +172,9 @@ async function presignUpload(req: VercelRequest, res: VercelResponse, userId: st
 }
 
 async function presignDownload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key } = req.body as { key?: string };
+  const { key } = bodyOf(req);
 
-  if (!key) return bad(res, 'key is required');
+  if (typeof key !== 'string' || !key) return bad(res, 'key is required');
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   /* An hour, and not the caller's to choose. Nothing in the app asks for
@@ -143,9 +187,9 @@ async function presignDownload(req: VercelRequest, res: VercelResponse, userId: 
 }
 
 async function deleteObject(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key } = req.body as { key?: string };
+  const { key } = bodyOf(req);
 
-  if (!key) return bad(res, 'key is required');
+  if (typeof key !== 'string' || !key) return bad(res, 'key is required');
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   await getS3Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: key }));
@@ -162,13 +206,13 @@ async function deleteObject(req: VercelRequest, res: VercelResponse, userId: str
  * exists (docs/decisions/0004-quota-lives-in-the-database.md).
  */
 async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { fileName, contentType, size } = req.body as {
-    fileName?: string;
-    contentType?: string;
-    size?: number;
+  const { fileName, contentType, size } = bodyOf(req) as {
+    fileName?: unknown;
+    contentType?: unknown;
+    size?: unknown;
   };
 
-  if (!fileName) return bad(res, 'fileName is required');
+  if (typeof fileName !== 'string' || !fileName) return bad(res, 'fileName is required');
   if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
     return bad(res, 'size (in bytes) is required');
   }
@@ -181,16 +225,23 @@ async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: 
     );
   }
 
-  const rejection = quotaRejection(await readQuota(userId), size);
+  const quota = await readQuota(userId);
+  const rejection = quotaRejection(quota, size);
   if (rejection) return res.status(413).json({ message: rejection });
 
   const key = newKey(userId, fileName);
+
+  /* Claimed for a day: its parts are signed again whenever it resumes. */
+  const limit = openUploadsFor(quota.demo);
+  if (!(await claimed(res, userId, key, { limit, lifetimeSeconds: RESUMABLE_UPLOAD_LIFETIME_S }))) {
+    return;
+  }
 
   const created = await getS3Client().send(
     new CreateMultipartUploadCommand({
       Bucket: getR2BucketName(),
       Key: key,
-      ContentType: contentType || 'application/octet-stream',
+      ContentType: (typeof contentType === 'string' && contentType) || 'application/octet-stream',
     })
   );
 
@@ -211,13 +262,11 @@ async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: 
  * asking again is one round trip, and re-signing is free.
  */
 async function multipartSign(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key, uploadId, partNumbers } = req.body as {
-    key?: string;
-    uploadId?: string;
-    partNumbers?: unknown;
-  };
+  const { key, uploadId, partNumbers } = bodyOf(req);
 
-  if (!key || !uploadId) return bad(res, 'key and uploadId are required');
+  if (typeof key !== 'string' || !key || typeof uploadId !== 'string' || !uploadId) {
+    return bad(res, 'key and uploadId are required');
+  }
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   if (!Array.isArray(partNumbers) || partNumbers.length === 0) {
@@ -272,23 +321,32 @@ async function multipartSign(req: VercelRequest, res: VercelResponse, userId: st
  * producing a half-assembled object.
  */
 async function multipartComplete(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key, uploadId, parts } = req.body as {
-    key?: string;
-    uploadId?: string;
-    parts?: { partNumber?: number; etag?: string }[];
+  const { key, uploadId, parts } = bodyOf(req) as {
+    key?: unknown;
+    uploadId?: unknown;
+    parts?: unknown;
   };
 
-  if (!key || !uploadId) return bad(res, 'key and uploadId are required');
+  if (typeof key !== 'string' || !key || typeof uploadId !== 'string' || !uploadId) {
+    return bad(res, 'key and uploadId are required');
+  }
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
   if (!Array.isArray(parts) || parts.length === 0) {
     return bad(res, 'parts must be a non-empty array');
   }
 
-  const ordered = [...parts].sort((a, b) => (a.partNumber || 0) - (b.partNumber || 0));
-
-  if (!ordered.every((p) => typeof p.partNumber === 'number' && typeof p.etag === 'string')) {
+  /* Checked before sorting, which reads every part: a null among them was a
+     TypeError there. */
+  const valid = (p: unknown): p is { partNumber: number; etag: string } =>
+    p !== null &&
+    typeof p === 'object' &&
+    typeof (p as { partNumber?: unknown }).partNumber === 'number' &&
+    typeof (p as { etag?: unknown }).etag === 'string';
+  if (!parts.every(valid)) {
     return bad(res, 'every part needs a partNumber and an etag');
   }
+
+  const ordered = [...parts].sort((a, b) => a.partNumber - b.partNumber);
 
   const client = getS3Client();
   const Bucket = getR2BucketName();
@@ -331,6 +389,7 @@ async function multipartComplete(req: VercelRequest, res: VercelResponse, userId
        nothing else will come back for it — the browser is about to be told the
        upload failed. */
     await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
+    await settleUploads(userId, 'r2', [key]);
     return res.status(413).json({ message: rejection });
   }
 
@@ -346,9 +405,11 @@ async function multipartComplete(req: VercelRequest, res: VercelResponse, userId
  * the bucket, billable, until the lifecycle rule sweeps them.
  */
 async function multipartAbort(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key, uploadId } = req.body as { key?: string; uploadId?: string };
+  const { key, uploadId } = bodyOf(req);
 
-  if (!key || !uploadId) return bad(res, 'key and uploadId are required');
+  if (typeof key !== 'string' || !key || typeof uploadId !== 'string' || !uploadId) {
+    return bad(res, 'key and uploadId are required');
+  }
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
 
   await getS3Client().send(
@@ -359,6 +420,7 @@ async function multipartAbort(req: VercelRequest, res: VercelResponse, userId: s
     })
   );
 
+  await settleUploads(userId, 'r2', [key]);
   return res.status(200).json({ aborted: true });
 }
 
@@ -376,9 +438,9 @@ async function multipartAbort(req: VercelRequest, res: VercelResponse, userId: s
  * folder that is not there, it would otherwise stay in the bucket, billable.
  */
 async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { key } = req.body as { key?: string };
+  const { key } = bodyOf(req);
 
-  if (!key) return bad(res, 'key is required');
+  if (typeof key !== 'string' || !key) return bad(res, 'key is required');
   const read = readUploadDescription(req.body);
   if ('problem' in read) return bad(res, read.problem);
   if (!ownsKey(userId, key)) return res.status(403).json({ message: 'Access denied' });
@@ -420,12 +482,14 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
       storagePath: key,
       storageType: 'r2',
     });
+    await settleUploads(userId, 'r2', [key]);
     return res.status(201).json(row);
   } catch (error) {
     /* Not kept, so not left in the bucket. A failed delete is reported and
        does not replace the answer the browser needs to hear. */
     await client
       .send(new DeleteObjectCommand({ Bucket, Key: key }))
+      .then(() => settleUploads(userId, 'r2', [key]))
       .catch((deleteError) => report(deleteError, { route: 'r2/confirm', userId }));
     if (error instanceof QuotaExceeded) {
       return res.status(413).json({
@@ -469,8 +533,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
   }
 
-  const name = Array.isArray(req.query.action) ? req.query.action[0] : req.query.action;
-  const action = ACTIONS[name ?? ''];
+  const name = actionOf(req);
+  /* Own keys only (route.ts): `constructor` is on every object, and was
+     called as an action that never answered. */
+  const action = pickAction(ACTIONS, name);
 
   if (!action) {
     return res.status(404).json({ message: `Unknown action "${name ?? ''}"` });

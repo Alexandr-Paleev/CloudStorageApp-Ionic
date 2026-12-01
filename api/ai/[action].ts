@@ -64,6 +64,7 @@ import {
   tooManyRequests,
 } from '../../libs/server/src/rate-limit';
 import { applyCors } from '../../libs/server/src/cors';
+import { bodyOf, isMalformedValue } from '../../libs/server/src/route';
 import { report } from '../../libs/server/src/report';
 import { mcpChallenge, protectedResourceMetadata } from '../../libs/server/src/mcp-resource';
 import {
@@ -284,8 +285,8 @@ function indexTableError(doing: string, error: { message: string }): Error {
  * than added to. A run can be repeated without thinking about it.
  */
 async function indexFile(req: VercelRequest, res: VercelResponse, userId: string): Promise<void> {
-  const { fileId } = req.body as { fileId?: string };
-  if (!fileId) {
+  const { fileId } = bodyOf(req);
+  if (typeof fileId !== 'string' || !fileId) {
     res.status(400).json({ message: 'fileId is required' });
     return;
   }
@@ -301,9 +302,13 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
     .eq('user_id', userId)
     .limit(1);
 
-  if (error) throw new Error(`Could not read the file row: ${error.message}`);
+  if (error && !isMalformedValue(error)) {
+    throw new Error(`Could not read the file row: ${error.message}`);
+  }
 
-  const file = (data as FileRow[] | null)?.[0];
+  /* An id that is not a uuid names no file: Postgres refuses it (22P02),
+     and the answer is the one for an id that names nobody's. */
+  const file = error ? undefined : (data as FileRow[] | null)?.[0];
   if (!file) {
     // 404 rather than 403: the row was looked up by id *and* owner, so the
     // honest answer is that the caller has no such file, and saying which of
@@ -522,7 +527,7 @@ async function nearestPieces(
  * spending everyone's share.
  */
 async function askQuestion(req: VercelRequest, res: VercelResponse, userId: string): Promise<void> {
-  const { question } = req.body as { question?: unknown };
+  const { question } = bodyOf(req);
   const text = typeof question === 'string' ? question.trim() : '';
 
   if (!text) {
@@ -620,7 +625,7 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
 
 /** Turns what someone typed into the vector the database can compare. */
 async function embedQuery(req: VercelRequest, res: VercelResponse, userId: string): Promise<void> {
-  const { text } = req.body as { text?: string };
+  const { text } = bodyOf(req);
   const query = typeof text === 'string' ? text.trim() : '';
 
   if (!query) {
@@ -933,7 +938,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   // Before CORS: its allowlist is the app's shells, and this is for anyone.
   if (action === 'resource') {
-    answerResourceMetadata(req, res);
+    try {
+      answerResourceMetadata(req, res);
+    } catch (error) {
+      /* A deployment without SUPABASE_URL: reported, and answered, rather than
+         thrown out of the function. */
+      await report(error, { route: 'ai/resource' });
+      res.status(500).json({ message: 'Where to sign in is not configured here' });
+    }
     return;
   }
 
