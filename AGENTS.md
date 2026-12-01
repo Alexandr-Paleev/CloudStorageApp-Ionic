@@ -102,6 +102,7 @@ docs/decisions/      # ADRs — read these before changing a decision they cover
 - **Billing:** Stripe Checkout for upgrades, Customer Portal for management. Webhook updates `profiles` table. `useProfile()` hook provides tier/limits to components. The limits are what the webhook writes to `profiles` from `TIER_LIMITS` (`libs/core/src/tiers.ts`).
 - **Environment config:** All env vars validated via Zod in `src/env.ts`. Analytics vars (GA4, Hotjar) are optional.
 - **Error handling:** every failed query and mutation reaches GA4 through the `onError` of both caches in `src/query-client.ts`. Sentry for crash reporting.
+- **A function reads its request through `libs/server/src/route.ts`:** an action is picked with `pickAction` (own keys only: `constructor` is on every object) and fields come off `bodyOf(req)` (a POST without JSON has `undefined` for a body). A request that cannot be one is a 400, never a TypeError's 500.
 - **Analytics safety:** All GA4 calls wrapped in `safeAnalyticsCall()` to prevent ad-blocker crashes. GA4 and Hotjar start only in a production build, and only after the visitor says yes (`src/analytics/consent.ts`, `ConsentBanner`).
 - **Pre-commit:** Husky + lint-staged runs ESLint --fix and Prettier on staged .ts/.tsx files.
 - **The native shell has its own origin:** a Capacitor WebView serves the page from `capacitor://localhost`, so every call to a function goes through `apiUrl()` (`src/utils/api.utils.ts`) and `VITE_API_ORIGIN` rather than a bare `/api/...` path. See ADR 0010.

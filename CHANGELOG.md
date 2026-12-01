@@ -10,6 +10,24 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- **`/api/r2/constructor` no longer hangs a function.** The R2 route looked its
+  action up in a plain object, where `constructor` and `toString` are found
+  too: a signed-in caller who asked for either had `Object` called as the
+  action, and the function never answered until Vercel stopped it;
+  `__proto__`, `valueOf` and `hasOwnProperty` answered 500. Every route that
+  picks an action now looks among its own (`libs/server/src/route.ts`), as the
+  account route already did.
+- **A request with no body is answered 400, not 500.** Sixteen places took
+  their fields straight off the body, which a POST without JSON hands over as
+  `undefined`: a TypeError, a 500, and a failure in Sentry for what was the
+  caller's mistake. An id the database cannot read as one, `not-a-uuid`, is
+  answered 404, as an id that names nobody's file is, rather than 500.
+- **Whoever opens a share link is not told what the database said** when it
+  fails: the message is in the report. The owner, making or revoking a link,
+  is still told.
+
 ### Added
 
 - **Every AI call is recorded with what it cost and how long it took**

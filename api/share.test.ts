@@ -761,3 +761,72 @@ describe('share: rate limiting', () => {
     expect(res.statusCode).toBe(201);
   });
 });
+
+describe('a request that cannot be one is refused, not failed', () => {
+  const MALFORMED = {
+    error: { message: 'invalid input syntax for type uuid: "x"', code: '22P02' } as {
+      message: string;
+    },
+  };
+
+  it('answers 400 to a POST with no body at all', async () => {
+    setup({});
+    const res = mockResponse();
+
+    await handler(post(undefined), res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ message: 'fileId is required' });
+  });
+
+  it('answers 400 to a fileId that is not text', async () => {
+    setup({});
+    const res = mockResponse();
+
+    await handler(post({ fileId: 42 }), res);
+
+    expect(res.statusCode).toBe(400);
+  });
+
+  it('answers 404 to a file id the database cannot read as one', async () => {
+    setup({ files: MALFORMED });
+    const res = mockResponse();
+
+    await handler(post({ fileId: 'not-a-uuid' }), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ message: 'File not found' });
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('answers 404 to revoking a link id the database cannot read as one', async () => {
+    setup({ shared_links: MALFORMED });
+    const res = mockResponse();
+
+    await handler(del({ id: 'not-a-uuid' }), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ message: 'Share link not found' });
+  });
+
+  it('tells whoever opens a link that it failed, and not what the database said', async () => {
+    setup({ shared_links: { error: { message: 'relation "shared_links" is locked' } } });
+    const res = mockResponse();
+
+    await handler(get({ token: 'some-token' }), res);
+
+    expect(res.statusCode).toBe(500);
+    expect(JSON.stringify(res.body)).not.toContain('shared_links');
+    expect(res.body).toEqual({ message: 'The link could not be opened. Try again in a moment.' });
+  });
+
+  it('still tells the owner what failed when a link could not be made', async () => {
+    setup({ files: { error: { message: 'connection reset' } } });
+    const res = mockResponse();
+
+    await handler(post({ fileId: FILE_ID }), res);
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toEqual({ message: 'Failed to read file: connection reset' });
+  });
+});

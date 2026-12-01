@@ -11,6 +11,7 @@ import {
   tooManyRequests,
 } from '../../libs/server/src/rate-limit';
 import { applyCors } from '../../libs/server/src/cors';
+import { bodyOf } from '../../libs/server/src/route';
 import { ownerPrefix, ownsStoredPath } from '../../libs/core/src/stored-path';
 import { report } from '../../libs/server/src/report';
 import {
@@ -114,13 +115,13 @@ function cloudinaryMessage(error: unknown): string {
  * path production actually uses for images.
  */
 async function signUpload(req: VercelRequest, res: VercelResponse, userId: string): Promise<void> {
-  const { fileName, size, contentType } = req.body as {
-    fileName?: string;
-    size?: number;
-    contentType?: string;
+  const { fileName, size, contentType } = bodyOf(req) as {
+    fileName?: unknown;
+    size?: unknown;
+    contentType?: unknown;
   };
 
-  if (!fileName) {
+  if (typeof fileName !== 'string' || !fileName) {
     res.status(400).json({ message: 'fileName is required' });
     return;
   }
@@ -159,7 +160,10 @@ async function signUpload(req: VercelRequest, res: VercelResponse, userId: strin
   // what binds the asset to its owner — /api/cloudinary/delete checks exactly
   // this prefix before destroying anything.
   const timestamp = Math.round(Date.now() / 1000);
-  const resourceType = resourceTypeFor(fileName, contentType);
+  const resourceType = resourceTypeFor(
+    fileName,
+    typeof contentType === 'string' ? contentType : undefined
+  );
   const params = {
     // The owner's prefix as Cloudinary wants a folder: without the slash.
     folder: ownerPrefix('cloudinary', userId).replace(/\/$/, ''),
@@ -197,9 +201,9 @@ async function signUpload(req: VercelRequest, res: VercelResponse, userId: strin
  * the account uncounted, and the browser is about to be told it failed.
  */
 async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: string) {
-  const { publicId, resourceType } = req.body as { publicId?: string; resourceType?: string };
+  const { publicId, resourceType } = bodyOf(req);
 
-  if (!publicId) {
+  if (typeof publicId !== 'string' || !publicId) {
     res.status(400).json({ message: 'publicId is required' });
     return;
   }
@@ -398,9 +402,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       return;
     }
 
-    const { publicId, resourceType } = req.body as { publicId?: string; resourceType?: string };
+    const { publicId, resourceType } = bodyOf(req) as { publicId?: unknown; resourceType?: string };
 
-    if (!publicId) {
+    if (typeof publicId !== 'string' || !publicId) {
       res.status(400).json({ message: 'publicId is required' });
       return;
     }
