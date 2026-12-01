@@ -61,6 +61,11 @@ path holds an owner's id and a file's name.
   what a misread looks like, not what uploads leave: rows read with the anon key,
   or paths written in another shape. The second one matters on this
   production, where Cloudinary holds twelve assets, under the first threshold.
+  Since [0021](0021-an-upload-is-claimed-until-it-is-confirmed.md) both also
+  ask for most of the accounts: a misread is everyone's, and one account could
+  make the second of its own files, a row whose asset it deleted through the
+  API, and hold every night for everyone's leftovers. A row with no object
+  whose path names no account holds the night as before.
 - **At most 1000 removals a night per provider**, and nothing outside the
   app's prefix or bucket is ever listed.
 - **Without `CRON_SECRET` it answers 503**, and with a wrong one 401. Vercel

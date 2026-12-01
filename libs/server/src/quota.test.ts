@@ -29,13 +29,30 @@ describe('readQuota', () => {
     await expect(readQuota('user-1')).resolves.toEqual({
       limit: TIER_LIMITS.pro.storage_limit,
       used: 42 * MB,
+      demo: false,
     });
+  });
+
+  /* By its address, as migration 019 holds a demo account's storage: what
+     signing an upload holds it to as well (ADR 0021). */
+  it('says whether the account is a demo one', async () => {
+    profiles({
+      data: [
+        { storage_limit: 10 * MB, bytes_used: 0, email: 'demo-1764460800000-abc123@example.com' },
+      ],
+    });
+
+    await expect(readQuota('user-1')).resolves.toMatchObject({ demo: true });
   });
 
   it('falls back to the free plan only when there is no row at all', async () => {
     profiles({ data: [] });
 
-    await expect(readQuota('user-1')).resolves.toEqual({ limit: DEFAULT_STORAGE_LIMIT, used: 0 });
+    await expect(readQuota('user-1')).resolves.toEqual({
+      limit: DEFAULT_STORAGE_LIMIT,
+      used: 0,
+      demo: false,
+    });
   });
 
   it('throws rather than assume a limit when the read fails', async () => {

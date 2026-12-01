@@ -141,3 +141,16 @@ describe('dropbox callback: storing the connection', () => {
     expect(res.statusCode).toBe(500);
   });
 });
+
+describe('a body that cannot be a request', () => {
+  it('is refused with 400, not failed', async () => {
+    const res = mockResponse();
+
+    await handler(
+      mockRequest({ body: undefined, headers: { authorization: 'Bearer t', origin: APP_URL } }),
+      res
+    );
+
+    expect(res.statusCode).toBe(400);
+  });
+});

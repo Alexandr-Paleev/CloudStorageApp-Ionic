@@ -191,6 +191,17 @@ export async function eraseAccount(userId: string, deps: EraseDeps): Promise<Era
     }
   }
 
+  /* The day's AI counters (017) are kept under the account's id, and go with
+     it. They are not its files, so a failure is not in `failures`, which the
+     sign-in page reads as files left behind: it is reported, and 028 clears
+     every counter after ninety days in any case. */
+  try {
+    const { error: usageError } = await supabase.rpc('forget_ai_usage', { p_user: userId });
+    if (usageError) throw new Error(`Could not forget the AI counters: ${usageError.message}`);
+  } catch (error) {
+    await report(error, { route: 'account/erase', userId, level: 'warning' });
+  }
+
   /* Rows before the user, for the reason at the top of this file. shared_links,
      file_embeddings and file_chunks cascade from files, and profiles and
      dropbox_connections cascade from the user, so those five are not named

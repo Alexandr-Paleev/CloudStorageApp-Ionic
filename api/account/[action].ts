@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '../../libs/server/src/vercel';
 import { authenticateUser, AuthError, supabase } from '../../libs/server/src/auth';
 import { applyCors } from '../../libs/server/src/cors';
+import { actionOf, pickAction } from '../../libs/server/src/route';
 import { RateLimiter, clientIp, tooManyRequests } from '../../libs/server/src/rate-limit';
 import { BillingNotClosed, eraseAccount } from '../../libs/server/src/account-erase';
 import { configuredProviders } from '../../libs/server/src/erase-providers';
@@ -146,11 +147,8 @@ const ACTIONS: Record<string, (req: VercelRequest, res: VercelResponse) => Promi
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (applyCors(req, res)) return;
 
-  const name = Array.isArray(req.query.action) ? req.query.action[0] : req.query.action;
-  /* Own keys only: `toString` is on every object, and is not an action.
-     Not Object.hasOwn, which the library Vercel builds against does not have. */
-  const action =
-    name && Object.prototype.hasOwnProperty.call(ACTIONS, name) ? ACTIONS[name] : undefined;
+  const name = actionOf(req);
+  const action = pickAction(ACTIONS, name);
   if (!action) {
     return res.status(404).json({ message: `Unknown action "${name ?? ''}"` });
   }

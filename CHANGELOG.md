@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.19.0] — 2026-12-01
+
 ### Added
 
 - **Every AI call is recorded with what it cost and how long it took**
@@ -24,6 +26,69 @@ reasoning behind the larger decisions lives in
   warning in Sentry and the answer goes out as before. Until now nothing
   said what a question costs, or how much of the free 10,000 neurons a day
   were left.
+
+### Changed
+
+- **The privacy policy says what the AI features send, and to whom.** It said
+  indexing sent a file's first kilobytes; since questions (ADR 0019) a file's
+  whole text, as far as some 80,000 characters, is cut into pieces and sent to
+  be represented, a PDF goes to Cloudflare's conversion first, and a question
+  is sent with the pieces it is answered from. Assistants connected through
+  MCP (ADR 0020), and what the AI records keep, are said too.
+- **The day's AI counters are kept ninety days, and deleted with the account**
+  (migration 028). They hold the account's id, and nothing cleared them: a
+  deleted account's id stayed in them for good.
+
+### Fixed
+
+- **`/api/r2/constructor` no longer hangs a function.** The R2 route looked its
+  action up in a plain object, where `constructor` and `toString` are found
+  too: a signed-in caller who asked for either had `Object` called as the
+  action, and the function never answered until Vercel stopped it;
+  `__proto__`, `valueOf` and `hasOwnProperty` answered 500. Every route that
+  picks an action now looks among its own (`libs/server/src/route.ts`), as the
+  account route already did.
+- **A request with no body is answered 400, not 500.** Sixteen places took
+  their fields straight off the body, which a POST without JSON hands over as
+  `undefined`: a TypeError, a 500, and a failure in Sentry for what was the
+  caller's mistake. An id the database cannot read as one, `not-a-uuid`, is
+  answered 404, as an id that names nobody's file is, rather than 500.
+- **Whoever opens a share link is not told what the database said** when it
+  fails: the message is in the report. The owner, making or revoking a link,
+  is still told.
+- **An upload whose answer never arrived is not deleted behind its row.** When
+  recording a Cloudinary or R2 upload failed, the browser deleted the object,
+  including when the failure was a dropped connection after the server had
+  written the row: the file stayed listed with nothing behind it. The server
+  deletes what it refuses, and the browser no longer deletes for those two;
+  an object the server neither recorded nor deleted is removed by the nightly
+  reconciliation.
+- **Signing out empties what the app had fetched.** It does not reload the
+  page, and the assistants on the account page, cached without the account's
+  id, were shown to the next account to sign in on the same browser for up
+  to five minutes.
+
+### Security
+
+- **An upload that is signed and never confirmed is bounded, not only swept**
+  (ADR 0021, migration 027). The quota counts a Cloudinary or R2 file by the
+  row `confirm` writes, and an upload that never asked was counted by nothing
+  until the night after. The limits in front of the signature said how fast,
+  not how much: sixty a minute, all day, and one Cloudinary signature took an
+  image, a raw file and a video under one name, since the namespace is in the
+  address and not in what is signed. Every signature is now a claim in the
+  database; an account holds five open uploads of a provider at a time, two
+  for a demo account, and what a stale claim left is removed before the next
+  signature, in all three namespaces. A confirmed upload's name is cleared
+  from the two namespaces it was not confirmed in. In production, the first
+  two uploads after the deploy were claimed and settled, in 6.1 and 11.0
+  seconds, each with its row (checked in the database).
+- **One account can no longer stop the nightly reconciliation for everyone.**
+  It removed nothing on a night that found an object with no row and a row
+  with no object, and any account could make the second by deleting the asset
+  of its own file through the API. The hold now asks for most of the accounts,
+  as a misread would be: everyone's leftovers are removed, the account's own
+  included.
 
 ## [4.18.1] — 2026-11-28
 
@@ -3283,7 +3348,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.1...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.19.0...HEAD
+[4.19.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.1...v4.19.0
 [4.18.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.0...v4.18.1
 [4.18.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.17.1...v4.18.0
 [4.17.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.17.0...v4.17.1

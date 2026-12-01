@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AuthChangeEvent, User } from '@supabase/supabase-js';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './AuthContext';
 import { authService } from '../services/auth.service';
 import { forgetToken } from '../services/googledrive-token';
@@ -87,6 +88,28 @@ describe('AuthProvider', () => {
 
     act(() => emit(null, 'SIGNED_OUT'));
     expect(forgetToken).toHaveBeenCalledTimes(1);
+  });
+
+  /* Signing out does not reload the page. A query whose key has no account
+     id in it, the assistants on the account page, showed the next account to
+     sign in on this browser the last one's, from the cache. */
+  it('empties the query cache when the session ends, and not before', () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(['assistants'], [{ clientId: 'their-assistant' }]);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AuthProvider>
+          <Probe />
+        </AuthProvider>
+      </QueryClientProvider>
+    );
+
+    act(() => emit({ id: 'user-1' } as User, 'SIGNED_IN'));
+    act(() => emit({ id: 'user-1' } as User, 'TOKEN_REFRESHED'));
+    expect(queryClient.getQueryData(['assistants'])).toBeDefined();
+
+    act(() => emit(null, 'SIGNED_OUT'));
+    expect(queryClient.getQueryData(['assistants'])).toBeUndefined();
   });
 
   it('lets go of the subscription when it unmounts', () => {
