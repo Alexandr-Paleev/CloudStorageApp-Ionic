@@ -46,6 +46,7 @@ function makeSupabase(overrides: Record<string, unknown> = {}) {
           }
     ),
     auth: { admin: { deleteUser: vi.fn(async () => ({ error: null })) } },
+    rpc: vi.fn(async (..._args: unknown[]) => ({ data: null, error: null })),
     ...overrides,
   };
 
@@ -320,5 +321,34 @@ describe('folders inside the account\u2019s folder', () => {
     // The account still goes: a bucket that will not empty is reported, not
     // a reason to keep someone who asked to be deleted.
     expect(s.client.auth.admin.deleteUser).toHaveBeenCalledWith(USER);
+  });
+});
+
+/* The day's AI counters hold the account's id (017), and nothing cleared them:
+   an account deleted from the app left its id in them for good. */
+describe('eraseAccount: the AI counters', () => {
+  it('forgets the account in them', async () => {
+    const s = makeSupabase();
+
+    await eraseAccount(USER, { supabase: s.client as never });
+
+    expect(s.client.rpc).toHaveBeenCalledWith('forget_ai_usage', { p_user: USER });
+  });
+
+  it('still deletes the account when they could not be forgotten, and says so to Sentry alone', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const s = makeSupabase({
+      rpc: vi.fn(async () => ({ data: null, error: { message: 'timeout' } })),
+    });
+
+    const { failures } = await eraseAccount(USER, { supabase: s.client as never });
+
+    // Not a file left behind, which is what the sign-in page says `failures` are.
+    expect(failures).toEqual([]);
+    expect(s.client.auth.admin.deleteUser).toHaveBeenCalledWith(USER);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('timeout') }),
+      expect.objectContaining({ route: 'account/erase', level: 'warning' })
+    );
   });
 });
