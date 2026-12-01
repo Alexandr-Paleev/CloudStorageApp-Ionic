@@ -229,6 +229,100 @@ describe('what keeps a misread from deleting everyone’s files', () => {
   });
 });
 
+describe('one account cannot hold the night for everyone (ADR 0021)', () => {
+  const OTHER = '0b7e5f2a-9c1d-4e3f-8a6b-5d4c3b2a1f0e';
+  const THIRD = 'c3d2e1f0-a9b8-4c7d-9e6f-1a2b3c4d5e6f';
+  const kept = (account: string, name: string) => ({
+    object: object(`users/${account}/${name}`, 1),
+    row: row(`${account}-${name}`, `users/${account}/${name}`, 1),
+  });
+  const intact = [kept(OTHER, 'a'), kept(OTHER, 'b'), kept(THIRD, 'c')];
+
+  /* What any account can make of its own files: an upload it never confirmed,
+     and a row whose asset it deleted through /api/cloudinary/delete. Held on
+     that alone, every other account's leftovers stayed with it. */
+  it("removes one account's leftovers when the other accounts' rows are whole", async () => {
+    const leftover = object(`users/${OWNER}/never-confirmed`, 5);
+    const cloudinary = store([...intact.map((k) => k.object), leftover]);
+    const d = deps({
+      rows: vi.fn(async () => [
+        ...intact.map((k) => k.row),
+        row('gone', `users/${OWNER}/asset-deleted-by-its-owner`, 1),
+      ]),
+      cloudinary,
+    });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.cloudinary?.held).toBeUndefined();
+    expect(outcome.providers.cloudinary?.missing).toBe(1);
+    expect(cloudinary.remove).toHaveBeenCalledWith([leftover]);
+  });
+
+  it('holds when the rows of most accounts miss their objects', async () => {
+    const cloudinary = store([
+      object(`users/${OWNER}/a`, 1),
+      object(`users/${OTHER}/b`, 1),
+      intact[2]!.object,
+    ]);
+    const d = deps({
+      rows: vi.fn(async () => [
+        row('a', `${OWNER}/a`, 1),
+        row('b', `${OTHER}/b`, 1),
+        intact[2]!.row,
+      ]),
+      cloudinary,
+    });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.cloudinary?.held).toMatch(/the paths may be misread/);
+    expect(cloudinary.remove).not.toHaveBeenCalled();
+  });
+
+  it('holds when a row with no object names no account at all', async () => {
+    const cloudinary = store([...intact.map((k) => k.object), object(`users/${OWNER}/o`, 1)]);
+    const d = deps({
+      rows: vi.fn(async () => [
+        ...intact.map((k) => k.row),
+        row('x', 'a-path-in-another-shape', 1),
+      ]),
+      cloudinary,
+    });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.cloudinary?.held).toMatch(/the paths may be misread/);
+    expect(cloudinary.remove).not.toHaveBeenCalled();
+  });
+
+  it("removes many leftovers of one account among others'", async () => {
+    const leftovers = Array.from({ length: HOLD_ABOVE + 5 }, (_, i) =>
+      object(`users/${OWNER}/never-confirmed-${i}`, 1)
+    );
+    const r2 = store([...intact.map((k) => k.object), ...leftovers]);
+    const d = deps({ rows: vi.fn(async () => intact.map((k) => k.row)), r2 });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.r2?.held).toBeUndefined();
+    expect(outcome.providers.r2?.removed).toBe(leftovers.length);
+  });
+
+  it('holds when most accounts holding anything have no rows at all', async () => {
+    const everyone = [OWNER, OTHER, THIRD].flatMap((account) =>
+      Array.from({ length: 8 }, (_, i) => object(`users/${account}/${i}`, 1))
+    );
+    const r2 = store(everyone);
+    const d = deps({ rows: vi.fn(async () => []), r2 });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.r2?.held).toMatch(/24 of 24 objects have no row/);
+    expect(r2.remove).not.toHaveBeenCalled();
+  });
+});
+
 describe('the Storage bucket, compared in the database', () => {
   const findings: BucketFinding[] = [
     { kind: 'orphan', path: `${OWNER}/1_left.txt`, file_id: null, recorded: null, actual: 32 },

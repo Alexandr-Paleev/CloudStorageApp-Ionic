@@ -25,6 +25,26 @@ reasoning behind the larger decisions lives in
   said what a question costs, or how much of the free 10,000 neurons a day
   were left.
 
+### Security
+
+- **An upload that is signed and never confirmed is bounded, not only swept**
+  (ADR 0021, migration 027). The quota counts a Cloudinary or R2 file by the
+  row `confirm` writes, and an upload that never asked was counted by nothing
+  until the night after. The limits in front of the signature said how fast,
+  not how much: sixty a minute, all day, and one Cloudinary signature took an
+  image, a raw file and a video under one name, since the namespace is in the
+  address and not in what is signed. Every signature is now a claim in the
+  database; an account holds five open uploads of a provider at a time, two
+  for a demo account, and what a stale claim left is removed before the next
+  signature, in all three namespaces. A confirmed upload's name is cleared
+  from the two namespaces it was not confirmed in.
+- **One account can no longer stop the nightly reconciliation for everyone.**
+  It removed nothing on a night that found an object with no row and a row
+  with no object, and any account could make the second by deleting the asset
+  of its own file through the API. The hold now asks for most of the accounts,
+  as a misread would be: everyone's leftovers are removed, the account's own
+  included.
+
 ## [4.18.1] — 2026-11-28
 
 ### Fixed

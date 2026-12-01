@@ -224,10 +224,15 @@ render — and the banner says the deletion has not reached the server yet:
   size is not its object's is given the object's, and `bytes_used` is
   recounted from the rows. It runs dry until the deployment says otherwise
   (`RECONCILE_APPLY=true`), and it will not remove most of a provider at once.
-- ⚠️ Until that night, bytes stored with no row are counted by nothing: an
-  upload never confirmed, or an object put into Storage and never recorded.
-  Each object is at most 50 MB in Storage, and the routes that sign Cloudinary
-  and R2 uploads are rate-limited.
+- ✅ A signed upload is a claim until it is confirmed
+  ([decision 0021](docs/decisions/0021-an-upload-is-claimed-until-it-is-confirmed.md)).
+  An account holds five open uploads of a provider at a time, two for a demo
+  account, counted in the database; what a stale claim left in Cloudinary or
+  R2 is removed before the account's next signature.
+- ⚠️ Until then, bytes stored with no row are counted by nothing: an upload
+  never confirmed, or an object put into Storage and never recorded. Each
+  object is at most 50 MB in Storage, and what an account can leave this way
+  in Cloudinary and R2 is its open uploads.
 
 ### 💳 Billing
 
