@@ -751,7 +751,7 @@ describe('uploadFile — a provider whose uploads the server records', () => {
     expect(Sentry.captureException).not.toHaveBeenCalled();
   });
 
-  it('removes the object and reports a failure that is not about room', async () => {
+  it('reports a failure that is not about room, and leaves the object to the server', async () => {
     const r2 = provider({
       record: vi.fn(async () => {
         throw new HttpError('Could not record the upload', 500);
@@ -762,7 +762,25 @@ describe('uploadFile — a provider whose uploads the server records', () => {
     await expect(storageService.uploadFile('user-1', file())).rejects.toThrow(
       'Failed to finalize upload: Could not record the upload'
     );
-    expect(r2.delete).toHaveBeenCalledWith(uploaded.path);
+    // The server deletes what it refuses; what it may have recorded is not ours to delete.
+    expect(r2.delete).not.toHaveBeenCalled();
     expect(Sentry.captureException).toHaveBeenCalled();
+  });
+
+  /* The answer that never came: the connection dropped after the server
+     wrote the row. Deleting the object then left a file listed with nothing
+     behind it. */
+  it('does not delete the object when the answer to recording it never arrived', async () => {
+    const cloudinary = provider({
+      record: vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      }),
+    });
+    vi.mocked(providerManager.selectProvider).mockResolvedValue(cloudinary);
+
+    await expect(storageService.uploadFile('user-1', file())).rejects.toThrow(
+      'Failed to finalize upload: Failed to fetch'
+    );
+    expect(cloudinary.delete).not.toHaveBeenCalled();
   });
 });

@@ -119,8 +119,12 @@ const storageService = {
    *
    * A provider that records its own uploads (Cloudinary, R2) has the server
    * weigh the object and write the row, and deletes the object itself when it
-   * refuses; the delete here then finds nothing, which both providers answer
-   * as done. Only the rest are written from here (migration 020).
+   * refuses. Nothing is deleted from here for those: a failure that arrives as
+   * no answer at all, a dropped connection or a timeout, may come after the
+   * server wrote the row, and deleting then left a file listed with nothing
+   * behind it. What the server neither recorded nor deleted is an object with
+   * no row, which the nightly reconciliation removes (ADR 0018). Only the rest
+   * are written from here (migration 020).
    */
   async finalizeUpload(
     userId: string,
@@ -162,14 +166,16 @@ const storageService = {
         });
       }
 
-      try {
-        await provider.delete(result.path);
-      } catch (cleanupError) {
-        Sentry.captureException(cleanupError, {
-          level: 'fatal',
-          tags: { context: 'storage.uploadFile.cleanup' },
-          extra: { path: result.path, userId },
-        });
+      if (!provider.record) {
+        try {
+          await provider.delete(result.path);
+        } catch (cleanupError) {
+          Sentry.captureException(cleanupError, {
+            level: 'fatal',
+            tags: { context: 'storage.uploadFile.cleanup' },
+            extra: { path: result.path, userId },
+          });
+        }
       }
 
       if (overQuota) {

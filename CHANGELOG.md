@@ -10,6 +10,21 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **Every AI call is recorded with what it cost and how long it took**
+  (stage 4 of the AI plan, migration 026). A question, a search and the
+  indexing of a file, from the app or from an assistant over MCP, now write
+  one row each: the time of every step (the embedding, the search for
+  pieces, the first word of the answer, the whole answer), the neurons
+  Workers AI reports for each request or the tokens Claude and Voyage
+  report, and how the call ended. The rows hold no account, no question and
+  no file name; what one account spent in a day is added to the counters
+  the daily limits already keep. A record that cannot be written is a
+  warning in Sentry and the answer goes out as before. Until now nothing
+  said what a question costs, or how much of the free 10,000 neurons a day
+  were left.
+
 ### Fixed
 
 - **`/api/r2/constructor` no longer hangs a function.** The R2 route looked its
@@ -27,21 +42,17 @@ reasoning behind the larger decisions lives in
 - **Whoever opens a share link is not told what the database said** when it
   fails: the message is in the report. The owner, making or revoking a link,
   is still told.
-
-### Added
-
-- **Every AI call is recorded with what it cost and how long it took**
-  (stage 4 of the AI plan, migration 026). A question, a search and the
-  indexing of a file, from the app or from an assistant over MCP, now write
-  one row each: the time of every step (the embedding, the search for
-  pieces, the first word of the answer, the whole answer), the neurons
-  Workers AI reports for each request or the tokens Claude and Voyage
-  report, and how the call ended. The rows hold no account, no question and
-  no file name; what one account spent in a day is added to the counters
-  the daily limits already keep. A record that cannot be written is a
-  warning in Sentry and the answer goes out as before. Until now nothing
-  said what a question costs, or how much of the free 10,000 neurons a day
-  were left.
+- **An upload whose answer never arrived is not deleted behind its row.** When
+  recording a Cloudinary or R2 upload failed, the browser deleted the object,
+  including when the failure was a dropped connection after the server had
+  written the row: the file stayed listed with nothing behind it. The server
+  deletes what it refuses, and the browser no longer deletes for those two;
+  an object the server neither recorded nor deleted is removed by the nightly
+  reconciliation.
+- **Signing out empties what the app had fetched.** It does not reload the
+  page, and the assistants on the account page, cached without the account's
+  id, were shown to the next account to sign in on the same browser for up
+  to five minutes.
 
 ### Security
 
