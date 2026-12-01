@@ -1,12 +1,16 @@
 import { supabase } from './auth';
 import { formatBytes } from '../../core/src/format';
 import { DEFAULT_STORAGE_LIMIT } from '../../core/src/tiers';
+import { isDemoEmail } from '../../core/src/demo-address';
 
 export type Quota = {
   /** Bytes the plan allows. */
   limit: number;
   /** Bytes already stored, as maintained by the trigger from migration 007. */
   used: number;
+  /** A demo account, by its address, as 019 holds its storage: fewer uploads
+   *  may be left open (ADR 0021). */
+  demo: boolean;
 };
 
 /**
@@ -19,7 +23,7 @@ export type Quota = {
 export async function readQuota(userId: string): Promise<Quota> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('storage_limit, bytes_used')
+    .select('storage_limit, bytes_used, email')
     .eq('id', userId)
     .limit(1);
 
@@ -36,11 +40,16 @@ export async function readQuota(userId: string): Promise<Quota> {
     throw new Error(`Failed to read the storage quota: ${error.message}`);
   }
 
-  const rows = (data || []) as { storage_limit: number; bytes_used: number }[];
+  const rows = (data || []) as {
+    storage_limit: number;
+    bytes_used: number;
+    email?: string | null;
+  }[];
 
   return {
     limit: rows[0]?.storage_limit ?? DEFAULT_STORAGE_LIMIT,
     used: rows[0]?.bytes_used ?? 0,
+    demo: isDemoEmail(rows[0]?.email),
   };
 }
 
@@ -52,7 +61,7 @@ export async function readQuota(userId: string): Promise<Quota> {
  * this API at all. What this buys is a clean refusal before the bytes travel,
  * instead of an upload that succeeds into a bucket and then fails to record.
  */
-export function quotaRejection(quota: Quota, size: number): string | null {
+export function quotaRejection(quota: Pick<Quota, 'limit' | 'used'>, size: number): string | null {
   if (quota.used + size <= quota.limit) return null;
 
   // A downgrade can leave an account above its new limit, so this is not only

@@ -104,12 +104,29 @@ export const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
 export const MAX_REMOVALS = 1000;
 
 /**
- * More orphans than this, and more than half of what a provider holds, and
- * nothing is removed. That many at once is not what uploads leave behind; it
- * is what a reconciliation that misread the rows would see, and removing them
- * would be deleting the files of everyone.
+ * More orphans than this, and more than half of what a provider holds, in
+ * most of the accounts that hold anything there, and nothing is removed. That
+ * many at once, everywhere, is not what uploads leave behind; it is what a
+ * reconciliation that misread the rows would see, and removing them would be
+ * deleting the files of everyone.
  */
 export const HOLD_ABOVE = 20;
+
+/**
+ * The account a stored path belongs to: the id in it, wherever it is. Every
+ * path the app writes has its owner's id in it, and 013 holds every row to
+ * that, so a path read in another shape still names its account. A path that
+ * names none is ''.
+ */
+const ACCOUNT_ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function accountOf(path: string): string {
+  return ACCOUNT_ID.exec(path)?.[0].toLowerCase() ?? '';
+}
+
+function accounts(items: readonly { path: string }[]): Set<string> {
+  return new Set(items.map((item) => accountOf(item.path)));
+}
 
 const empty = (): ProviderOutcome => ({
   orphans: 0,
@@ -128,16 +145,39 @@ export function messageOf(error: unknown): string {
   return typeof nested === 'string' ? nested : 'unknown error';
 }
 
-function heldBecause(orphans: number, total: number, missing: number): string | undefined {
-  if (orphans > HOLD_ABOVE && orphans * 2 > total) {
-    return `${orphans} of ${total} objects have no row; not removing that many at once`;
+/**
+ * Why nothing is removed tonight, or undefined.
+ *
+ * A misread is everyone's: rows read with a key that sees none, or paths read
+ * in another shape, leave every account's objects without rows at once. What
+ * one account does to its own files is not: an upload it never confirmed, a
+ * row whose asset it deleted through the API. So the hold asks how many
+ * accounts look misread, not only how many objects, and one account cannot
+ * hold the night for everyone else's leftovers (ADR 0021).
+ */
+function heldBecause(
+  orphans: readonly StoredObject[],
+  objects: readonly StoredObject[],
+  missing: readonly RecordedRow[],
+  rows: readonly RecordedRow[]
+): string | undefined {
+  if (orphans.length > HOLD_ABOVE && orphans.length * 2 > objects.length) {
+    if (accounts(orphans).size * 2 > accounts(objects).size) {
+      return `${orphans.length} of ${objects.length} objects have no row; not removing that many at once`;
+    }
   }
   /* A row is written after its object and deleted with it, so the two sides
      disagreeing at once is what paths read in two different shapes look like:
      every row would be missing its object and every object its row, at any
-     count, under the threshold above too. */
-  if (orphans > 0 && missing > 0) {
-    return `${missing} rows have no object while ${orphans} objects have no row; the paths may be misread`;
+     count, under the threshold above too. In most of the accounts with rows,
+     or in a row whose path names no account, which no row the app writes
+     does. */
+  if (orphans.length > 0 && missing.length > 0) {
+    const orphaned = accounts(orphans);
+    const both = [...accounts(missing)].filter((account) => orphaned.has(account));
+    if (both.length * 2 > accounts(rows).size || accounts(missing).has('')) {
+      return `${missing.length} rows have no object while ${orphans.length} objects have no row; the paths may be misread`;
+    }
   }
   return undefined;
 }
@@ -183,10 +223,9 @@ async function reconcileListed(
   outcome.orphans = orphans.length;
   outcome.orphanBytes = orphans.reduce((sum, object) => sum + object.size, 0);
   outcome.misweighed = changes.length;
-  outcome.missing = rows.filter(
-    (row) => !objectAt.has(row.path) && row.createdAt.getTime() < cutoff
-  ).length;
-  outcome.held = heldBecause(orphans.length, objects.length, outcome.missing);
+  const missing = rows.filter((row) => !objectAt.has(row.path) && row.createdAt.getTime() < cutoff);
+  outcome.missing = missing.length;
+  outcome.held = heldBecause(orphans, objects, missing, rows);
 
   if (!apply) return;
 

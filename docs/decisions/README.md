@@ -36,3 +36,4 @@ piece ships.
 | [0018](0018-a-nightly-reconciliation.md)         | A nightly reconciliation holds the providers to the rows         | v4.16.0  |
 | [0019](0019-questions-are-answered-from-pieces-of-the-files.md) | Questions are answered from pieces of the files, 400 characters each | v4.17.0  |
 | [0020](0020-agents-read-the-files-through-mcp.md) | Agents read the files through MCP, and an agent's token only reads | proposed |
+| [0021](0021-an-upload-is-claimed-until-it-is-confirmed.md) | An upload is claimed until it is confirmed | unreleased |

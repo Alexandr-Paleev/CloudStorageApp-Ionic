@@ -32,6 +32,14 @@ import {
   readUploadDescription,
   recordUpload,
 } from '../../libs/server/src/record-upload';
+import {
+  RESUMABLE_UPLOAD_LIFETIME_S,
+  SIGNED_UPLOAD_LIFETIME_S,
+  TooManyOpenUploads,
+  claimAfterCleaning,
+  openUploadsFor,
+  settleUploads,
+} from '../../libs/server/src/upload-claims';
 
 /**
  * Everything R2, behind one serverless function.
@@ -86,6 +94,33 @@ function bad(res: VercelResponse, message: string) {
   return res.status(400).json({ message });
 }
 
+/**
+ * Claims the upload about to be signed (ADR 0021), after removing what the
+ * account's stale claims left in the bucket. Answers 429 and returns false
+ * while the account holds as many open uploads as it may.
+ */
+async function claimed(
+  res: VercelResponse,
+  userId: string,
+  key: string,
+  options: { limit: number; lifetimeSeconds: number }
+): Promise<boolean> {
+  try {
+    await claimAfterCleaning(userId, 'r2', key, options, async (leftover) => {
+      await getS3Client().send(
+        new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: leftover })
+      );
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof TooManyOpenUploads) {
+      tooManyRequests(res, error.retryAfterSeconds, error.message);
+      return false;
+    }
+    throw error;
+  }
+}
+
 async function presignUpload(req: VercelRequest, res: VercelResponse, userId: string) {
   const { fileName, contentType, size } = req.body as {
     fileName?: string;
@@ -109,10 +144,18 @@ async function presignUpload(req: VercelRequest, res: VercelResponse, userId: st
   // Refuse before the bytes travel. This is not the last line of defence —
   // that is the trigger on public.files, which also covers the providers
   // that upload straight from the browser and never reach this handler.
-  const rejection = quotaRejection(await readQuota(userId), size);
+  const quota = await readQuota(userId);
+  const rejection = quotaRejection(quota, size);
   if (rejection) return res.status(413).json({ message: rejection });
 
   const key = newKey(userId, fileName);
+
+  /* The PUT binds its size, but an upload that never asks `confirm` is still
+     counted by nothing: claimed first, as every signature is. */
+  const limit = openUploadsFor(quota.demo);
+  if (!(await claimed(res, userId, key, { limit, lifetimeSeconds: SIGNED_UPLOAD_LIFETIME_S }))) {
+    return;
+  }
 
   const command = new PutObjectCommand({
     Bucket: getR2BucketName(),
@@ -181,10 +224,17 @@ async function multipartCreate(req: VercelRequest, res: VercelResponse, userId: 
     );
   }
 
-  const rejection = quotaRejection(await readQuota(userId), size);
+  const quota = await readQuota(userId);
+  const rejection = quotaRejection(quota, size);
   if (rejection) return res.status(413).json({ message: rejection });
 
   const key = newKey(userId, fileName);
+
+  /* Claimed for a day: its parts are signed again whenever it resumes. */
+  const limit = openUploadsFor(quota.demo);
+  if (!(await claimed(res, userId, key, { limit, lifetimeSeconds: RESUMABLE_UPLOAD_LIFETIME_S }))) {
+    return;
+  }
 
   const created = await getS3Client().send(
     new CreateMultipartUploadCommand({
@@ -331,6 +381,7 @@ async function multipartComplete(req: VercelRequest, res: VercelResponse, userId
        nothing else will come back for it — the browser is about to be told the
        upload failed. */
     await client.send(new DeleteObjectCommand({ Bucket, Key: key }));
+    await settleUploads(userId, 'r2', [key]);
     return res.status(413).json({ message: rejection });
   }
 
@@ -359,6 +410,7 @@ async function multipartAbort(req: VercelRequest, res: VercelResponse, userId: s
     })
   );
 
+  await settleUploads(userId, 'r2', [key]);
   return res.status(200).json({ aborted: true });
 }
 
@@ -420,12 +472,14 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
       storagePath: key,
       storageType: 'r2',
     });
+    await settleUploads(userId, 'r2', [key]);
     return res.status(201).json(row);
   } catch (error) {
     /* Not kept, so not left in the bucket. A failed delete is reported and
        does not replace the answer the browser needs to hear. */
     await client
       .send(new DeleteObjectCommand({ Bucket, Key: key }))
+      .then(() => settleUploads(userId, 'r2', [key]))
       .catch((deleteError) => report(deleteError, { route: 'r2/confirm', userId }));
     if (error instanceof QuotaExceeded) {
       return res.status(413).json({

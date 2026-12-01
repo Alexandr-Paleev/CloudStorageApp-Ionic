@@ -12,23 +12,47 @@ import {
   CLOUDINARY_SIGN_LIMIT,
   resetRateLimits,
 } from '../../libs/server/src/rate-limit';
+import {
+  DEMO_OPEN_UPLOADS,
+  OPEN_UPLOADS,
+  SIGNED_UPLOAD_LIFETIME_S,
+  TooManyOpenUploads,
+} from '../../libs/server/src/upload-claims';
 
-const { FakeAuthError, authenticateUser, db, destroy, resource, config, apiSignRequest, report } =
-  vi.hoisted(() => ({
-    FakeAuthError: class FakeAuthError extends Error {},
-    authenticateUser: vi.fn(),
-    db: { client: null as { from: (table: string) => unknown } | null },
-    destroy: vi.fn(),
-    resource: vi.fn(),
-    config: vi.fn(),
-    apiSignRequest: vi.fn((_params: Record<string, unknown>, _secret: string) => 'the-signature'),
-    report: vi.fn(),
-  }));
+const {
+  FakeAuthError,
+  authenticateUser,
+  db,
+  destroy,
+  resource,
+  config,
+  apiSignRequest,
+  report,
+  claimAfterCleaning,
+  settleUploads,
+} = vi.hoisted(() => ({
+  FakeAuthError: class FakeAuthError extends Error {},
+  authenticateUser: vi.fn(),
+  db: { client: null as { from: (table: string) => unknown } | null },
+  destroy: vi.fn(),
+  resource: vi.fn(),
+  config: vi.fn(),
+  apiSignRequest: vi.fn((_params: Record<string, unknown>, _secret: string) => 'the-signature'),
+  report: vi.fn(),
+  claimAfterCleaning: vi.fn(),
+  settleUploads: vi.fn(),
+}));
 
 vi.mock('../../libs/server/src/auth', () => ({
   AuthError: FakeAuthError,
   authenticateUser: (...args: unknown[]) => authenticateUser(...args),
   supabase: { from: (table: string) => db.client!.from(table) },
+}));
+
+vi.mock('../../libs/server/src/upload-claims', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../libs/server/src/upload-claims')>()),
+  claimAfterCleaning: (...args: unknown[]) => claimAfterCleaning(...args),
+  settleUploads: (...args: unknown[]) => settleUploads(...args),
 }));
 
 vi.mock('cloudinary', () => ({
@@ -78,6 +102,8 @@ beforeEach(() => {
   // limit stays spent in the next.
   resetRateLimits();
   authenticateUser.mockResolvedValue('user-1');
+  claimAfterCleaning.mockResolvedValue(undefined);
+  settleUploads.mockResolvedValue(undefined);
   withFiles([]);
   destroy.mockResolvedValue({ result: 'ok' });
   process.env.CLOUDINARY_CLOUD_NAME = 'test-cloud';
@@ -568,7 +594,8 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
       user_id: 'user-1',
       name: 'photo.png',
     });
-    expect(destroy).not.toHaveBeenCalled();
+    // The confirmed asset stays; only the namespaces it was not confirmed in are cleared.
+    expect(destroy).not.toHaveBeenCalledWith(ASSET, { resource_type: 'image' });
   });
 
   it('refuses an asset outside the caller own folder, before asking Cloudinary', async () => {
@@ -736,5 +763,173 @@ describe('cloudinary confirm: what a failure may say', () => {
       expect.objectContaining({ message: expect.stringContaining('Admin API limit') }),
       expect.objectContaining({ route: 'cloudinary/confirm' })
     );
+  });
+});
+
+describe('cloudinary: an upload is claimed until it is confirmed (ADR 0021)', () => {
+  const ASSET = 'users/user-1/abc123';
+
+  const confirm = (body: Record<string, unknown> = {}) =>
+    mockRequest({
+      query: { action: 'confirm' },
+      body: {
+        publicId: ASSET,
+        resourceType: 'image',
+        name: 'photo.png',
+        type: 'image/png',
+        ...body,
+      },
+    });
+
+  beforeEach(() => {
+    account(TIER_LIMITS.free.storage_limit, 0);
+    resource.mockResolvedValue({ bytes: 1024, secure_url: 'https://res.cloudinary.com/x' });
+  });
+
+  it('claims the upload it signs, under the name it signs, before it hands the signature out', async () => {
+    const res = mockResponse();
+
+    await handler(sign(), res);
+
+    expect(res.statusCode).toBe(200);
+    const { folder, public_id } = res.body as { folder: string; public_id: string };
+    expect(claimAfterCleaning).toHaveBeenCalledWith(
+      'user-1',
+      'cloudinary',
+      `${folder}/${public_id}`,
+      { limit: OPEN_UPLOADS, lifetimeSeconds: SIGNED_UPLOAD_LIFETIME_S },
+      expect.any(Function)
+    );
+  });
+
+  it('holds a demo account to fewer open uploads', async () => {
+    db.client = mockSupabase({
+      profiles: {
+        data: [
+          {
+            storage_limit: 10 * 1024 * 1024,
+            bytes_used: 0,
+            email: 'demo-1764460800000-abc123@example.com',
+          },
+        ],
+      } as TableAnswer,
+    }).client;
+
+    await handler(sign(), mockResponse());
+
+    expect(claimAfterCleaning).toHaveBeenCalledWith(
+      'user-1',
+      'cloudinary',
+      expect.any(String),
+      expect.objectContaining({ limit: DEMO_OPEN_UPLOADS }),
+      expect.any(Function)
+    );
+  });
+
+  it('signs nothing while too many uploads are open, and says when to come back', async () => {
+    claimAfterCleaning.mockRejectedValue(new TooManyOpenUploads(1800));
+    const res = mockResponse();
+
+    await handler(sign(), res);
+
+    expect(res.statusCode).toBe(429);
+    expect(res.setHeader).toHaveBeenCalledWith('Retry-After', '1800');
+    expect(res.body).toMatchObject({ message: expect.stringMatching(/not finished/) });
+    expect(apiSignRequest).not.toHaveBeenCalled();
+  });
+
+  it('signs nothing when the claim cannot be made', async () => {
+    claimAfterCleaning.mockRejectedValue(new Error('apply migrations/027_claim_uploads.sql'));
+    const res = mockResponse();
+
+    await handler(sign(), res);
+
+    expect(res.statusCode).toBe(500);
+    expect(apiSignRequest).not.toHaveBeenCalled();
+  });
+
+  it('removes what a stale claim left in every namespace its signature reached', async () => {
+    await handler(sign(), mockResponse());
+    const remove = claimAfterCleaning.mock.calls[0]?.[4] as (path: string) => Promise<void>;
+
+    await remove('users/user-1/old');
+
+    for (const resource_type of ['image', 'raw', 'video']) {
+      expect(destroy).toHaveBeenCalledWith('users/user-1/old', { resource_type });
+    }
+  });
+
+  it('fails a removal Cloudinary refused, so that the claim stays open', async () => {
+    await handler(sign(), mockResponse());
+    const remove = claimAfterCleaning.mock.calls[0]?.[4] as (path: string) => Promise<void>;
+    destroy.mockResolvedValue({ result: 'error' });
+
+    await expect(remove('users/user-1/old')).rejects.toThrow(/did not destroy/);
+  });
+
+  it('settles the claim of what it records, and clears the namespaces it was not confirmed in', async () => {
+    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(settleUploads).toHaveBeenCalledWith('user-1', 'cloudinary', [ASSET]);
+    expect(destroy).toHaveBeenCalledWith(ASSET, { resource_type: 'raw' });
+    expect(destroy).toHaveBeenCalledWith(ASSET, { resource_type: 'video' });
+    expect(destroy).not.toHaveBeenCalledWith(ASSET, { resource_type: 'image' });
+  });
+
+  it('still records the file when clearing another namespace fails, and reports that', async () => {
+    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    destroy.mockRejectedValue({ error: { message: 'destroy failed' } });
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'destroy failed' }),
+      expect.objectContaining({ route: 'cloudinary/confirm', level: 'warning' })
+    );
+  });
+
+  it('destroys a refused upload in every namespace, and settles its claim', async () => {
+    db.client = mockSupabase({
+      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      profiles: { data: [{ storage_limit: 10_000_000, bytes_used: 0 }] } as TableAnswer,
+    }).client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(413);
+    for (const resource_type of ['image', 'raw', 'video']) {
+      expect(destroy).toHaveBeenCalledWith(ASSET, { resource_type });
+    }
+    expect(settleUploads).toHaveBeenCalledWith('user-1', 'cloudinary', [ASSET]);
+  });
+
+  it('leaves the claim open when the refused upload could not be destroyed', async () => {
+    db.client = mockSupabase({
+      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      profiles: { data: [{ storage_limit: 10_000_000, bytes_used: 0 }] } as TableAnswer,
+    }).client;
+    destroy.mockRejectedValue({ error: { message: 'destroy failed' } });
+
+    await handler(confirm(), mockResponse());
+
+    expect(settleUploads).not.toHaveBeenCalled();
+  });
+
+  it('leaves the claim open for an upload Cloudinary does not hold yet: its bytes may still come', async () => {
+    resource.mockRejectedValue({ error: { http_code: 404, message: 'Resource not found' } });
+    db.client = mockSupabase({}).client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(settleUploads).not.toHaveBeenCalled();
   });
 });

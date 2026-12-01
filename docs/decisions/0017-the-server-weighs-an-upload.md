@@ -89,7 +89,10 @@ and its test holds the policy in `020` to it.
   object put into Storage and never recorded, is counted by nothing. The
   bucket's 50 MB per object (018) and the signing limits bound how fast; the
   nightly reconciliation ([0018](0018-a-nightly-reconciliation.md)) removes
-  what has no row after a day and recounts `bytes_used`.
+  what has no row after a day and recounts `bytes_used`. How fast was not how
+  much: since [0021](0021-an-upload-is-claimed-until-it-is-confirmed.md) a
+  signature is a claim, an account holds a few open ones, and what a stale
+  claim left is removed before the next signature.
 - **A Storage object replaced after its row.** Storage has no update policy,
   so an object cannot be overwritten, but its owner may delete it, and a new
   object may then be put at the same path: the row keeps the first size. So

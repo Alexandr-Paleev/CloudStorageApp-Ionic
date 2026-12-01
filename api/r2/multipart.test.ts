@@ -12,6 +12,11 @@ import {
   R2_PART_SIGN_LIMIT,
   resetRateLimits,
 } from '../../libs/server/src/rate-limit';
+import {
+  OPEN_UPLOADS,
+  RESUMABLE_UPLOAD_LIFETIME_S,
+  TooManyOpenUploads,
+} from '../../libs/server/src/upload-claims';
 
 const MB = 1024 * 1024;
 
@@ -34,6 +39,19 @@ vi.mock('../../libs/server/src/auth', () => ({
 vi.mock('../../libs/server/src/r2', () => ({
   getS3Client: () => ({ send }),
   getR2BucketName: () => 'test-bucket',
+}));
+
+/* Claims (ADR 0021) are the database's: stood in for here, and tested in
+   libs/server/src/upload-claims.test.ts. */
+const claims = vi.hoisted(() => ({
+  claimAfterCleaning: vi.fn(async (..._args: unknown[]) => undefined),
+  settleUploads: vi.fn(async (..._args: unknown[]) => undefined),
+}));
+
+vi.mock('../../libs/server/src/upload-claims', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../libs/server/src/upload-claims')>()),
+  claimAfterCleaning: (...args: unknown[]) => claims.claimAfterCleaning(...args),
+  settleUploads: (...args: unknown[]) => claims.settleUploads(...args),
 }));
 
 vi.mock('@aws-sdk/s3-request-presigner', () => ({
@@ -350,5 +368,77 @@ describe('the route itself', () => {
 
     expect(res.statusCode).toBe(401);
     expect(send).not.toHaveBeenCalled();
+  });
+});
+
+describe('multipart: an upload is claimed until it is confirmed (ADR 0021)', () => {
+  it('claims the key it opens, for a day: a resumable upload signs its parts again', async () => {
+    const res = mockResponse();
+    await handler(post('multipart-create', { fileName: 'movie.mp4', size: 200 * MB }), res);
+
+    const { key } = res.body as { key: string };
+    expect(claims.claimAfterCleaning).toHaveBeenCalledWith(
+      'user-1',
+      'r2',
+      key,
+      { limit: OPEN_UPLOADS, lifetimeSeconds: RESUMABLE_UPLOAD_LIFETIME_S },
+      expect.any(Function)
+    );
+  });
+
+  it('opens nothing while too many uploads are open', async () => {
+    claims.claimAfterCleaning.mockRejectedValueOnce(new TooManyOpenUploads(60));
+    const res = mockResponse();
+    await handler(post('multipart-create', { fileName: 'movie.mp4', size: 200 * MB }), res);
+
+    expect(res.statusCode).toBe(429);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('removes what a stale claim left in the bucket by its key', async () => {
+    await handler(
+      post('multipart-create', { fileName: 'movie.mp4', size: 200 * MB }),
+      mockResponse()
+    );
+    const remove = claims.claimAfterCleaning.mock.calls[0]?.[4] as (key: string) => Promise<void>;
+    send.mockClear();
+
+    await remove('users/user-1/1_old.mp4');
+
+    expect(send).toHaveBeenCalledTimes(1);
+    const [command] = send.mock.calls[0] as [
+      { constructor: { name: string }; input: { Key: string } },
+    ];
+    expect(command.constructor.name).toBe('DeleteObjectCommand');
+    expect(command.input.Key).toBe('users/user-1/1_old.mp4');
+  });
+
+  it('settles the claim of an assembled object it deleted for not fitting', async () => {
+    account(TIER_LIMITS.free.storage_limit, 0);
+    send.mockImplementation(async (command: { constructor: { name: string } }) =>
+      command.constructor.name === 'HeadObjectCommand'
+        ? { ContentLength: TIER_LIMITS.free.storage_limit + 1 }
+        : {}
+    );
+
+    await handler(
+      post('multipart-complete', {
+        key: 'users/user-1/movie.mp4',
+        uploadId: 'upload-1',
+        parts: [{ partNumber: 1, etag: '"a"' }],
+      }),
+      mockResponse()
+    );
+
+    expect(claims.settleUploads).toHaveBeenCalledWith('user-1', 'r2', ['users/user-1/movie.mp4']);
+  });
+
+  it('settles the claim of an upload given up on', async () => {
+    await handler(
+      post('multipart-abort', { key: 'users/user-1/movie.mp4', uploadId: 'upload-1' }),
+      mockResponse()
+    );
+
+    expect(claims.settleUploads).toHaveBeenCalledWith('user-1', 'r2', ['users/user-1/movie.mp4']);
   });
 });
