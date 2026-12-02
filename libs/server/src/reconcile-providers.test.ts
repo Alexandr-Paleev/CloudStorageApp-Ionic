@@ -227,6 +227,67 @@ describe('the database', () => {
     ]);
   });
 
+  /* `confirm` stores Cloudinary's secure_url, and the namespace is in it: the
+     reconciliation matches a row to the asset in that namespace only. */
+  it('reads the namespace of a Cloudinary row from the address confirm stored', async () => {
+    const at = (id: string, download_url: string | null) => ({
+      id,
+      storage_path: `users/${OWNER}/${id}`,
+      size: 1,
+      created_at: '2026-11-19T00:00:00Z',
+      download_url,
+    });
+    const db = fakeSupabase({
+      rows: [
+        [
+          at('a', `https://res.cloudinary.com/demo-cloud/image/upload/v1/users/${OWNER}/a`),
+          at('b', `https://res.cloudinary.com/demo-cloud/raw/upload/v1/users/${OWNER}/b`),
+          at('c', `https://res.cloudinary.com/demo-cloud/video/upload/v1/users/${OWNER}/c`),
+          at('d', `https://example.com/demo-cloud/image/upload/v1/users/${OWNER}/d`),
+          at('e', `https://res.cloudinary.com/demo-cloud/image/private/v1/users/${OWNER}/e`),
+          at('f', 'not an address'),
+          at('g', null),
+        ],
+      ],
+    });
+
+    const rows = await reconcileDeps(db.client).rows('cloudinary');
+
+    expect(rows.map((r) => r.resourceType)).toEqual([
+      'image',
+      'raw',
+      'video',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(db.calls.find((c) => c.op === 'select')?.args).toEqual([
+      'id, storage_path, size, created_at, download_url',
+    ]);
+  });
+
+  it('gives an R2 row no namespace', async () => {
+    const db = fakeSupabase({
+      rows: [
+        [
+          {
+            id: 'r',
+            storage_path: `users/${OWNER}/r.bin`,
+            size: 1,
+            created_at: '2026-11-19T00:00:00Z',
+            download_url: null,
+          },
+        ],
+      ],
+    });
+
+    const [only] = await reconcileDeps(db.client).rows('r2');
+
+    expect(only).toBeDefined();
+    expect(only).not.toHaveProperty('resourceType');
+  });
+
   it('corrects a size only where the row still says what was read', async () => {
     const db = fakeSupabase({ update: [{ id: 'f1' }] });
 

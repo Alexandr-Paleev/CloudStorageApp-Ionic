@@ -41,7 +41,10 @@ disagrees.** `/api/account/reconcile`, called by Vercel Cron.
   (`reconcile_storage_bucket`). **Cloudinary and R2 are listed by the
   function**, under `users/` only, since nothing of an account's lies outside
   it. The rows are read before the objects: a row is written after its object,
-  so every row read has its object by the time the list is made.
+  so every row read has its object by the time the list is made. A Cloudinary
+  asset is its row's only in the namespace the row's address names: one
+  public_id can be in all three
+  ([0021](0021-an-upload-is-claimed-until-it-is-confirmed.md)).
 - **021 stops the quota trigger refusing an UPDATE.** Since 018 the browser
   can change a row's name and nothing else, so the only UPDATE that changes a
   size is this one, and it writes what the provider holds. An account that had

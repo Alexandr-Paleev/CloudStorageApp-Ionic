@@ -21,6 +21,19 @@ reasoning behind the larger decisions lives in
   only read that table. Until now the rows were written and only a query by
   hand read them.
 
+### Security
+
+- **An asset put under a confirmed Cloudinary name, in another namespace, is
+  removed at night like any upload never confirmed.** A Cloudinary signature
+  stays good for an hour, and after its upload was confirmed it could still put
+  an asset under the same public_id in one of the other two namespaces. The
+  nightly reconciliation matched a row to Cloudinary's assets by the public_id
+  alone: it took that asset for the row's own, weighed the row by whichever
+  namespace it listed last, and never removed it, so an account could keep
+  files no quota counted, as many as it could sign for. It now matches by
+  namespace and public_id, the namespace read from the address `confirm`
+  stored, and a row whose address names none holds the night.
+
 ## [4.19.0] — 2026-12-01
 
 ### Added

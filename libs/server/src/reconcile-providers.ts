@@ -37,6 +37,26 @@ const S3_DELETE_BATCH = 1000;
 /** Storage's remove is a request body of paths; kept to a modest size. */
 const BUCKET_REMOVE_BATCH = 100;
 
+/**
+ * The namespace of a Cloudinary row's asset, from the address `confirm` stored:
+ * Cloudinary's secure_url, `https://res.cloudinary.com/<cloud>/<namespace>/upload/…`.
+ * The reconciliation matches the row to the asset in that namespace only
+ * (ADR 0021). Undefined for an address of any other shape, which holds the night.
+ */
+function cloudinaryNamespaceOf(address: string | null): string | undefined {
+  if (!address) return undefined;
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== 'https:' || url.hostname !== 'res.cloudinary.com') return undefined;
+  const [, , namespace, delivery] = url.pathname.split('/');
+  const known = namespace === 'image' || namespace === 'raw' || namespace === 'video';
+  return delivery === 'upload' && known ? namespace : undefined;
+}
+
 async function rowsOf(
   supabase: SupabaseClient,
   provider: 'cloudinary' | 'r2'
@@ -45,7 +65,7 @@ async function rowsOf(
   for (let from = 0; ; from += ROW_PAGE) {
     const { data, error } = await supabase
       .from('files')
-      .select('id, storage_path, size, created_at')
+      .select('id, storage_path, size, created_at, download_url')
       .eq('storage_type', provider)
       .order('id')
       .range(from, from + ROW_PAGE - 1);
@@ -56,14 +76,19 @@ async function rowsOf(
       storage_path: string;
       size: number;
       created_at: string;
+      download_url: string | null;
     }[];
     for (const row of page) {
-      rows.push({
+      const recorded: RecordedRow = {
         id: row.id,
         path: row.storage_path,
         size: Number(row.size),
         createdAt: new Date(row.created_at),
-      });
+      };
+      if (provider === 'cloudinary') {
+        recorded.resourceType = cloudinaryNamespaceOf(row.download_url);
+      }
+      rows.push(recorded);
     }
     if (page.length < ROW_PAGE) return rows;
   }
