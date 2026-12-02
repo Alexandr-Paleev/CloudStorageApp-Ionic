@@ -6,8 +6,9 @@
  * and this is where each is found:
  *
  * - **An object with no row.** An upload signed and never confirmed, a Storage
- *   object put and never recorded, what an account erase left. Nothing counts
- *   it. Removed after a day.
+ *   object put and never recorded, what an account erase left, an asset a
+ *   Cloudinary signature put under a recorded name in another namespace.
+ *   Nothing counts it. Removed after a day.
  * - **A row whose size is not its object's.** An object deleted and replaced
  *   at the same path after its row was written. The row is given the object's
  *   size, and the quota trigger moves the counter with it.
@@ -39,6 +40,9 @@ export interface RecordedRow {
   path: string;
   size: number;
   createdAt: Date;
+  /** The Cloudinary namespace of its asset, read from the address `confirm`
+   *  stored; undefined where that address names none. R2 has no such thing. */
+  resourceType?: string;
 }
 
 /** A provider the server lists itself: Cloudinary and R2. */
@@ -128,6 +132,19 @@ function accounts(items: readonly { path: string }[]): Set<string> {
   return new Set(items.map((item) => accountOf(item.path)));
 }
 
+/**
+ * What an object and its row are matched by: the path, and the namespace too
+ * where the provider keeps more than one. A Cloudinary signature fits all three
+ * of its namespaces, and for the rest of its hour after its upload is confirmed
+ * it can put an asset under the recorded public_id in another one (ADR 0021).
+ * Matched by the path alone, the row took that asset for its own: nothing
+ * counted it, nothing removed it, and the row was weighed by whichever
+ * namespace was listed last.
+ */
+function keyOf(item: { path: string; resourceType?: string }): string {
+  return item.resourceType === undefined ? item.path : `${item.resourceType}/${item.path}`;
+}
+
 const empty = (): ProviderOutcome => ({
   orphans: 0,
   orphanBytes: 0,
@@ -161,6 +178,14 @@ function heldBecause(
   missing: readonly RecordedRow[],
   rows: readonly RecordedRow[]
 ): string | undefined {
+  /* Every Cloudinary row the app writes holds Cloudinary's secure_url, and the
+     namespace is in it. A row whose address names none was written some other
+     way: its key would match no asset, and its own would be removed as an
+     orphan. */
+  const unplaced = rows.filter((row) => row.resourceType === undefined).length;
+  if (unplaced > 0 && objects.some((object) => object.resourceType !== undefined)) {
+    return `the address of ${unplaced} of ${rows.length} rows names no namespace`;
+  }
   if (orphans.length > HOLD_ABOVE && orphans.length * 2 > objects.length) {
     if (accounts(orphans).size * 2 > accounts(objects).size) {
       return `${orphans.length} of ${objects.length} objects have no row; not removing that many at once`;
@@ -207,14 +232,14 @@ async function reconcileListed(
   const rows = await deps.rows(provider);
   const objects = await store.list();
 
-  const rowAt = new Map(rows.map((row) => [row.path, row]));
-  const objectAt = new Map(objects.map((object) => [object.path, object]));
+  const rowAt = new Map(rows.map((row) => [keyOf(row), row]));
+  const objectAt = new Map(objects.map((object) => [keyOf(object), object]));
 
   const orphans = objects.filter(
-    (object) => !rowAt.has(object.path) && object.createdAt.getTime() < cutoff
+    (object) => !rowAt.has(keyOf(object)) && object.createdAt.getTime() < cutoff
   );
   const changes = rows.flatMap((row) => {
-    const object = objectAt.get(row.path);
+    const object = objectAt.get(keyOf(row));
     return object && object.size !== row.size
       ? [{ id: row.id, from: row.size, to: object.size }]
       : [];
@@ -223,7 +248,9 @@ async function reconcileListed(
   outcome.orphans = orphans.length;
   outcome.orphanBytes = orphans.reduce((sum, object) => sum + object.size, 0);
   outcome.misweighed = changes.length;
-  const missing = rows.filter((row) => !objectAt.has(row.path) && row.createdAt.getTime() < cutoff);
+  const missing = rows.filter(
+    (row) => !objectAt.has(keyOf(row)) && row.createdAt.getTime() < cutoff
+  );
   outcome.missing = missing.length;
   outcome.held = heldBecause(orphans, objects, missing, rows);
 

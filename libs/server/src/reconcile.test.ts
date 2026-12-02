@@ -28,11 +28,18 @@ const object = (
   createdAt,
   resourceType,
 });
-const row = (id: string, path: string, size: number, createdAt = OLD): RecordedRow => ({
+const row = (
+  id: string,
+  path: string,
+  size: number,
+  createdAt = OLD,
+  resourceType = 'image'
+): RecordedRow => ({
   id,
   path,
   size,
   createdAt,
+  resourceType,
 });
 
 function store(
@@ -320,6 +327,81 @@ describe('one account cannot hold the night for everyone (ADR 0021)', () => {
 
     expect(outcome.providers.r2?.held).toMatch(/24 of 24 objects have no row/);
     expect(r2.remove).not.toHaveBeenCalled();
+  });
+});
+
+describe('a second asset under a recorded name (ADR 0021)', () => {
+  /* A Cloudinary signature fits all three namespaces, and for the rest of its
+     hour after its upload is confirmed it can still put an asset under the
+     recorded public_id in another one. Matched by the path alone, the row took
+     that asset for its own: nothing counted it and nothing removed it. */
+  const name = `users/${OWNER}/report.pdf`;
+
+  it('removes an asset in another namespace than its row’s, once it is a day old', async () => {
+    const recorded = object(name, 100, OLD, 'raw');
+    const second = object(name, 9_000_000, OLD, 'image');
+    const young = object(name, 50, YOUNG, 'video');
+    const cloudinary = store([recorded, second, young]);
+    const d = deps({ rows: vi.fn(async () => [row('f', name, 100, OLD, 'raw')]), cloudinary });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.cloudinary).toMatchObject({
+      orphans: 1,
+      orphanBytes: 9_000_000,
+      removed: 1,
+      misweighed: 0,
+      missing: 0,
+    });
+    expect(outcome.providers.cloudinary?.held).toBeUndefined();
+    expect(cloudinary.remove).toHaveBeenCalledWith([second]);
+    expect(d.resize).not.toHaveBeenCalled();
+  });
+
+  it('weighs a row by the asset in its own namespace, not the last one listed', async () => {
+    const photo = `users/${OWNER}/photo`;
+    const cloudinary = store([
+      object(photo, 10, OLD, 'image'),
+      object(photo, 5_000_000, OLD, 'raw'),
+      object(photo, 70_000_000, OLD, 'video'),
+    ]);
+    const d = deps({ rows: vi.fn(async () => [row('p', photo, 10)]), cloudinary });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.cloudinary).toMatchObject({ orphans: 2, removed: 2, misweighed: 0 });
+    expect(d.resize).not.toHaveBeenCalled();
+  });
+
+  /* Every row the app writes for Cloudinary has Cloudinary's secure_url, and
+     the namespace is in it. One without would match no asset of its own. */
+  it('holds when a row’s address names no namespace', async () => {
+    const cloudinary = store([object(name, 1, OLD, 'raw')]);
+    const unplaced: RecordedRow = { id: 'u', path: name, size: 1, createdAt: OLD };
+    const d = deps({ rows: vi.fn(async () => [unplaced]), cloudinary });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.cloudinary?.held).toBe(
+      'the address of 1 of 1 rows names no namespace'
+    );
+    expect(cloudinary.remove).not.toHaveBeenCalled();
+  });
+
+  it('matches by the path alone where a provider keeps one namespace', async () => {
+    const plain = (path: string): StoredObject => ({ path, size: 1, createdAt: OLD });
+    const kept = plain(`users/${OWNER}/kept.bin`);
+    const orphan = plain(`users/${OWNER}/orphan.bin`);
+    const r2 = store([kept, orphan]);
+    const d = deps({
+      rows: vi.fn(async () => [{ id: 'k', path: kept.path, size: 1, createdAt: OLD }]),
+      r2,
+    });
+
+    const outcome = await reconcile(d, { now: NOW, apply: true });
+
+    expect(outcome.providers.r2?.held).toBeUndefined();
+    expect(r2.remove).toHaveBeenCalledWith([orphan]);
   });
 });
 

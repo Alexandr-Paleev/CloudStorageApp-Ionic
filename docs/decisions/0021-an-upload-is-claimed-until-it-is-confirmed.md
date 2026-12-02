@@ -1,6 +1,6 @@
 # 0021 — An upload is claimed until it is confirmed
 
-Accepted · unreleased ·
+Accepted · v4.19.0 ·
 [`migrations/027`](../../migrations/027_claim_uploads.sql),
 [`libs/server/src/upload-claims.ts`](../../libs/server/src/upload-claims.ts),
 [`libs/server/src/reconcile.ts`](../../libs/server/src/reconcile.ts),
@@ -67,16 +67,29 @@ claims at a time.**
   which no row the app writes does (013). The count threshold, more than
   twenty orphans and more than half of what a provider holds, now also asks for
   most of the accounts holding anything there.
+- **The reconciliation matches an asset to its row by namespace and name.** A
+  Cloudinary row's namespace is in the address `confirm` stored, Cloudinary's
+  `secure_url`. An asset under the same public_id in another namespace is not
+  that row's: it is an object with no row, and removed after a day. A row
+  whose address names no namespace holds the night, as a row whose path names
+  no account does. Added on 2026-12-02: until then the match was by the
+  public_id alone, and what that left is under Consequences.
 
 ## Consequences
 
 - **A signature still works for the rest of its hour after its upload is
   confirmed.** Used again for another namespace, it makes an asset under a
-  recorded name: no claim is open for it, and the reconciliation removes
-  nothing that has a row's name. It weighs the row by that name instead, by
-  the last namespace it lists (video), so the account's quota pays for what
-  was put there, from the next night. Bounded by the quota, like any upload;
-  removed only with the account's folder.
+  recorded name, and no claim is open for it. That asset has no row in its
+  namespace, so the reconciliation removes it after a day, as it removes an
+  upload never confirmed; until then nothing counts it. How many an account
+  makes in a day is bounded only by how fast it can sign, sixty a minute per
+  instance ([0007](0007-rate-limits-are-per-instance.md)), and the night
+  removes a thousand. Until 2026-12-02 the reconciliation matched by the
+  public_id alone: the row took such an asset for its own, was weighed by
+  whichever namespace was listed last, and the asset stayed, counted by
+  nothing. Cloudinary's notification URL would report it at upload, and
+  `allowed_formats` would keep an image's signature from a video
+  (Alternatives).
 - **What an account can leave uncounted at once is its open claims**: five
   uploads, two for a demo, each at most what the provider takes in one file. A
   demo account is erased with its folder when its place is taken or its day is
