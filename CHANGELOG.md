@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.20.0] — 2026-12-02
+
 ### Added
 
 - **`search-evals costs` reads what production's AI calls cost and how long
@@ -3372,7 +3374,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.19.0...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.20.0...HEAD
+[4.20.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.19.0...v4.20.0
 [4.19.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.1...v4.19.0
 [4.18.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.0...v4.18.1
 [4.18.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.17.1...v4.18.0
