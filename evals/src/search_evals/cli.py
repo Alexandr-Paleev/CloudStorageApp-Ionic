@@ -15,6 +15,9 @@ the second grades what it said (`grading.py`).
 `choose` and `score-tools` are the pair for the tools of `/mcp`: the first
 asks a model what it would call for each request a person might make of an
 assistant, the second grades the calls (`tool_choice.py`).
+
+`costs` reads what production's AI calls cost and how long they took, from
+the rows `ai_calls` holds (`costs.py`).
 """
 
 from __future__ import annotations
@@ -26,7 +29,7 @@ import sys
 
 import numpy as np
 
-from . import metrics, retrieval
+from . import costs, metrics, retrieval
 from .answers import Answer, AnswerCache, message_hash
 from .backends import MissingKey, cloudflare_answer, cloudflare_tools, embedder
 from .contract import (
@@ -471,6 +474,15 @@ def _score_tools(model: str, verbose: bool) -> int:
     return 0
 
 
+def _costs(days: int) -> int:
+    try:
+        print(costs.run(days))
+    except MissingKey as error:
+        print(f"costs: {error}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def _sizes(text: str) -> list[int]:
     return [int(part) for part in text.split(",") if part.strip()]
 
@@ -516,7 +528,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--dry-run", action="store_true", help="count what would be asked")
         else:
             command.add_argument("--verbose", action="store_true", help="show every choice that fell short")
+    command = commands.add_parser("costs", help="what production's AI calls cost and took; needs the service key")
+    command.add_argument("--days", type=int, default=7)
     args = parser.parse_args(argv)
+    if args.command == "costs":
+        return _costs(args.days)
     if args.command == "choose":
         return _choose(args.model, args.dry_run)
     if args.command == "score-tools":
