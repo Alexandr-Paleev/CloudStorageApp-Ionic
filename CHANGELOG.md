@@ -10,6 +10,17 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **`search-evals costs` reads what production's AI calls cost and how long
+  they took** (stage 4 of the AI plan). From the rows of `ai_calls` (026) of
+  the last days it prints, per action and surface: p50 and p95 of the whole
+  call and of each of its steps, the neurons and tokens of one call, how many
+  such calls fit in Workers AI's free 10,000 neurons a day, and what
+  production spent today (UTC). It reads with the service-role key, which may
+  only read that table. Until now the rows were written and only a query by
+  hand read them.
+
 ## [4.19.0] — 2026-12-01
 
 ### Added

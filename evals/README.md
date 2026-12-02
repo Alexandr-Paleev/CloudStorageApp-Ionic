@@ -493,6 +493,10 @@ uv run search-evals score-answers --verbose   # offline; --verbose lists every m
 uv run search-evals choose --dry-run
 uv run --env-file ../.env search-evals choose --model @cf/meta/llama-3.3-70b-instruct-fp8-fast
 uv run search-evals score-tools --verbose     # offline; the default model is mistral-small
+
+# What production's AI calls cost and took, from ai_calls (migration 026).
+# Reads only; needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.
+uv run --env-file ../.env search-evals costs --days 7
 ```
 
 Voyage on an account without a payment method allows three requests a minute;
