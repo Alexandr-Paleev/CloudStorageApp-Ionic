@@ -202,10 +202,16 @@ No model grades another. A judge would read meaning these rules miss, and
 would also move between two runs of the same answers; a rule moves only
 when an answer does. What the rules cannot see is below.
 
-Each answer is one sample. The app sets no temperature, so neither does
-this, and asking again can change an answer or two; the cache keeps the one
-graded, and CI grades that one. A difference of a question or two between
-two models or two instructions is within that.
+The app sets no temperature, so neither does this, and asking again can
+change an answer. By default each question is asked once, the cache keeps
+that answer, and CI grades it: a difference of a question or two between two
+models or two instructions is within that. `--samples N` asks each question N
+times and keeps every answer (`sample` in `cache/`, not written for the
+first). `score-answers --samples N` then counts answers, not questions, adds
+**pass^N**, the share of questions correct in all N, and names the questions
+that are right only some of the time and those right in none. A question
+counts as fixed when it is right in all N, and as broken when it is wrong in
+most of them.
 
 **Results** (2026-11-24, Workers AI `mistral-small-3.1-24b-instruct`, the
 model production answers with, free):
@@ -488,6 +494,12 @@ uv run search-evals score-chunks --model @cf/baai/bge-m3 --k 3
 uv run search-evals answer --dry-run
 uv run --env-file ../.env search-evals answer
 uv run search-evals score-answers --verbose   # offline; --verbose lists every miss
+
+# Three samples a question: 168 more requests, about 40 neurons each, so
+# over two days; --max-requests stops a run there, and the next run goes on.
+uv run search-evals answer --samples 3 --max-requests 84 --dry-run
+uv run --env-file ../.env search-evals answer --samples 3 --max-requests 84
+uv run search-evals score-answers --samples 3
 
 # The tools of /mcp: about 1,400 to 1,700 neurons for the 60 requests, per model.
 uv run search-evals choose --dry-run
