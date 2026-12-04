@@ -22,6 +22,16 @@ reasoning behind the larger decisions lives in
   since the free quota is shared with production. With one sample, the
   default, the cache and the output are as before, byte for byte.
 
+### Security
+
+- `terser` 5.50.0 → 5.51.4 and `tar` 7.5.22 → 7.5.24, in the lockfile only.
+  GHSA-6jpm-p5cq-9q44, an input source map's `sourcesContent` leaking into
+  the output, reached production dependencies through `@ionic/react` →
+  `@stencil/core`; GHSA-ph3c-p786-j4rp is in `tar`, which only
+  `@capacitor/cli` uses, a tool of development. The other advisories of `tar`
+  are fixed only in `tar` 8, which `@capacitor/cli` does not accept yet, its
+  9.0.0 included; it extracts only the templates it ships.
+
 ## [4.20.0] — 2026-12-02
 
 ### Added
