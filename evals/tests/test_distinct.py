@@ -18,6 +18,8 @@ from search_evals.retrieval import Piece, pieces
 from search_evals.vectors import VectorCache
 
 MODEL = "@cf/baai/bge-m3"
+# The CV's questions the decision counted; those added later are not in its numbers.
+DECISION_QUESTIONS = {f"c0{n}" for n in range(1, 9)}
 
 
 def _cv_questions_fully_read(copy: bool, drop_repeats: bool) -> int:
@@ -34,7 +36,7 @@ def _cv_questions_fully_read(copy: bool, drop_repeats: bool) -> int:
     matrix = np.stack([vectors[i] for i in ids])
     fully_read = 0
     for q in load_questions():
-        if not (q.answerable and q.id.startswith("c")):
+        if not (q.answerable and q.id in DECISION_QUESTIONS):
             continue
         nearest = [by_id[i] for i, _ in rank(cache.get(q.text, "query"), matrix, ids, limit=PIECES_SEARCHED, min_similarity=0.0)]
         read = distinct_pieces(nearest, EXCERPTS_PER_QUESTION, lambda p: p.text) if drop_repeats else nearest[:EXCERPTS_PER_QUESTION]
