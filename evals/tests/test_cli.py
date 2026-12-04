@@ -170,6 +170,81 @@ class TestAnswers:
         assert re.search(r"^all\s+11\s+11\s", out, re.MULTILINE)
         assert "a01 (ru) refused" in out
 
+    def test_asks_each_question_n_times_and_grades_how_many_were_right(
+        self, answers_in, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from search_evals import cli
+
+        calls = 0
+
+        def model(system: str, user: str, name: str, max_tokens: int) -> str:
+            # Refuses every other time: a question no file answers is then
+            # right in some of its three samples and wrong in the rest.
+            nonlocal calls
+            calls += 1
+            return "Your files don't say." if calls % 2 else "It is 42."
+
+        monkeypatch.setattr(cli, "cloudflare_answer", model)
+        assert main(["answer", "--samples", "3"]) == 0
+        assert calls == 84 * 3
+        assert main(["answer", "--samples", "3"]) == 0
+        assert calls == 84 * 3  # nothing asked twice
+        capsys.readouterr()
+
+        assert main(["score-answers", "--samples", "3"]) == 0
+        out = capsys.readouterr().out
+        assert "3 samples a question" in out
+        # 73 questions × 3 answers, none right; pass^3 is of questions.
+        assert re.search(r"^all\s+219\s+0\.000\s.*\s0\.000$", out, re.MULTILINE)
+        # 11 × 3 answers, and no question refused all three times.
+        assert re.search(r"^all\s+33\s+\d+\s.*\s0\.000$", out, re.MULTILINE)
+        assert re.search(r"^Correct in some samples, not all \(11\): n\d+ [12]/3", out, re.MULTILINE)
+        assert "Correct in none (73): a01, " in out
+
+        # One sample is the first of them, graded as before: no pass^ column.
+        assert main(["score-answers"]) == 0
+        out = capsys.readouterr().out
+        assert "pass^" not in out
+        assert re.search(r"^\s+questions\s+correct", out, re.MULTILINE)
+        assert re.search(r"^all\s+73\s+0\.000\s", out, re.MULTILINE)
+
+        # A fourth sample is not cached until it is asked for.
+        assert main(["score-answers", "--samples", "4"]) == 2
+        err = capsys.readouterr().err
+        assert "84 answers are missing or stale; run `search-evals answer --model" in err
+        assert err.rstrip().endswith("--samples 4`")
+        assert main(["answer", "--samples", "4"]) == 0
+        assert calls == 84 * 4
+
+    def test_a_long_run_is_asked_in_parts(
+        self, answers_in, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        from search_evals import cli
+
+        calls = 0
+
+        def model(*args: object) -> str:
+            nonlocal calls
+            calls += 1
+            return "Your files don't say."
+
+        monkeypatch.setattr(cli, "cloudflare_answer", model)
+        assert main(["answer", "--samples", "2", "--max-requests", "100", "--dry-run"]) == 0
+        assert "100 questions to ask" in capsys.readouterr().out and calls == 0
+        assert main(["answer", "--samples", "2", "--max-requests", "100"]) == 0
+        assert calls == 100
+        assert "68 left to ask" in capsys.readouterr().out
+        assert main(["answer", "--samples", "2", "--max-requests", "100"]) == 0
+        assert calls == 168
+        assert "left to ask" not in capsys.readouterr().out
+        assert main(["score-answers", "--samples", "2"]) == 0
+
+    def test_a_question_is_asked_at_least_once(self, answers_in, capsys: pytest.CaptureFixture[str]) -> None:
+        with pytest.raises(SystemExit) as stop:
+            main(["answer", "--samples", "0"])
+        assert stop.value.code == 2
+        assert "at least 1" in capsys.readouterr().err
+
 
 def test_score_tools_grades_the_committed_choices_of_both_models(capsys: pytest.CaptureFixture[str]) -> None:
     # From cache/tools-*.jsonl, which CI grades too.
