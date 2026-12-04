@@ -10,6 +10,18 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **The answers' eval asks each question several times and says how often
+  it is right.** `search-evals answer --samples N` keeps N answers a question
+  in `cache/`, and `score-answers --samples N` adds pass^N, the share of
+  questions correct in all N, with the questions right only some of the time
+  named. The model answers with no temperature, as in the app, so one answer
+  a question was one draw: a question right one time in three could be
+  counted as fixed or as broken. `--max-requests` splits a long run over days,
+  since the free quota is shared with production. With one sample, the
+  default, the cache and the output are as before, byte for byte.
+
 ## [4.20.0] — 2026-12-02
 
 ### Added

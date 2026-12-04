@@ -10,7 +10,9 @@ question is answered from (`retrieval.py`), at each size compared.
 
 `answer` and `score-answers` are the pair for the answers themselves: the
 first asks the model every question from the pieces the app would give it,
-the second grades what it said (`grading.py`).
+the second grades what it said (`grading.py`). With `--samples N` each question
+is asked N times, and graded by how many of the N are correct: one sample of a
+model that answers differently each time is an anecdote.
 
 `choose` and `score-tools` are the pair for the tools of `/mcp`: the first
 asks a model what it would call for each request a person might make of an
@@ -238,7 +240,7 @@ def _asked(embedding_model: str) -> list[tuple[Question, list[retrieval.Piece], 
     return out
 
 
-def _answer(model: str, embedding_model: str, dry_run: bool) -> int:
+def _answer(model: str, embedding_model: str, dry_run: bool, samples: int, max_requests: int | None) -> int:
     # Workers AI is the one backend this asks; Claude, the paid path, costs
     # money per run and is not wired in.
     if not model.startswith("@cf/"):
@@ -248,29 +250,43 @@ def _answer(model: str, embedding_model: str, dry_run: bool) -> int:
     if asked is None:
         return 2
     cache = AnswerCache(model)
-    todo = [(q, given, user) for q, given, user in asked if cache.get(q.id, message_hash(model, ANSWER_SYSTEM, user, MAX_ANSWER_TOKENS)) is None]
+    todo = [
+        (q, given, user, sample)
+        for q, given, user in asked
+        for sample in range(samples)
+        if cache.get(q.id, message_hash(model, ANSWER_SYSTEM, user, MAX_ANSWER_TOKENS), sample) is None
+    ]
     if not todo:
-        print(f"{model}: all {len(asked)} answers are cached in {cache.path.name}")
+        print(f"{model}: all {len(asked) * samples} answers are cached in {cache.path.name}")
         return 0
+    # The free quota is a day's, and production spends from the same one: a
+    # run as long as three samples of everything is asked over several days.
+    left = len(todo) - max_requests if max_requests is not None and max_requests < len(todo) else 0
+    if left:
+        todo = todo[:max_requests]
     if dry_run:
         # About four characters a token in English, fewer in Russian: a ceiling, not a bill.
-        characters = sum(len(ANSWER_SYSTEM) + len(user) for _, _, user in todo)
+        characters = sum(len(ANSWER_SYSTEM) + len(user) for _, _, user, _ in todo)
         print(f"{model}: {len(todo)} questions to ask, about {characters:,} characters of input")
+        if left:
+            print(f"{model}: {left} more after them, for another run")
         return 0
     asked_now = 0
     try:
-        for q, given, user in todo:
+        for q, given, user, sample in todo:
             digest = message_hash(model, ANSWER_SYSTEM, user, MAX_ANSWER_TOKENS)
             text = cloudflare_answer(ANSWER_SYSTEM, user, model, MAX_ANSWER_TOKENS)
-            cache.put(Answer(id=q.id, message_hash=digest, pieces=[p.id for p in given], answer=text))
+            cache.put(Answer(id=q.id, message_hash=digest, pieces=[p.id for p in given], answer=text, sample=sample))
             asked_now += 1
             # Kept as it comes: a run stopped halfway is not paid for twice.
             cache.save()
-            print(f"{q.id}: {text[:100]!r}")
+            print(f"{_label(q.id, sample, samples)}: {text[:100]!r}")
     except MissingKey as error:
         print(f"{model}: {error}", file=sys.stderr)
         return 2
     print(f"{model}: asked {asked_now}, {len(cache)} in {cache.path.name}")
+    if left:
+        print(f"{model}: {left} left to ask; run it again, on another day if the quota is spent")
     return 0
 
 
@@ -278,7 +294,20 @@ def _mean(values: list[float]) -> str:
     return f"{statistics.fmean(values):.3f}" if values else "—"
 
 
-def _score_answers(model: str, embedding_model: str, verbose: bool) -> int:
+def _label(question_id: str, sample: int, samples: int) -> str:
+    """c01 when each question is asked once; c01#2 for the third of several samples."""
+    return f"{question_id}#{sample}" if samples > 1 else question_id
+
+
+def _pass_all(rows: list[tuple[Question, Grade]]) -> str:
+    """pass^N: the share of questions correct in every one of their samples."""
+    by_question: dict[str, bool] = {}
+    for q, g in rows:
+        by_question[q.id] = by_question.get(q.id, True) and g.correct
+    return _mean([float(ok) for ok in by_question.values()])
+
+
+def _score_answers(model: str, embedding_model: str, verbose: bool, samples: int) -> int:
     documents, questions = load_documents(), load_questions()
     found = document_problems(documents, questions)
     if found:
@@ -289,32 +318,46 @@ def _score_answers(model: str, embedding_model: str, verbose: bool) -> int:
         return 2
     by_id = {d.id: d for d in documents}
     cache = AnswerCache(model)
-    graded: list[tuple[Question, Grade, str]] = []
+    # One row per answer: with several samples a question has several rows.
+    graded: list[tuple[Question, Grade, str, int]] = []
     missing = 0
     for q, given, user in asked:
-        row = cache.get(q.id, message_hash(model, ANSWER_SYSTEM, user, MAX_ANSWER_TOKENS))
-        if row is None:
-            missing += 1
-            continue
-        g = grade(
-            row.answer,
-            q.text,
-            [list(alternatives) for alternatives in q.facts],
-            [e.quote for e in q.evidence],
-            [p.text for p in given],
-        )
-        graded.append((q, g, row.answer))
+        for sample in range(samples):
+            row = cache.get(q.id, message_hash(model, ANSWER_SYSTEM, user, MAX_ANSWER_TOKENS), sample)
+            if row is None:
+                missing += 1
+                continue
+            g = grade(
+                row.answer,
+                q.text,
+                [list(alternatives) for alternatives in q.facts],
+                [e.quote for e in q.evidence],
+                [p.text for p in given],
+            )
+            graded.append((q, g, row.answer, sample))
     if missing:
-        print(f"{model}: {missing} answers are missing or stale; run `search-evals answer --model {model}`", file=sys.stderr)
+        more = f" --samples {samples}" if samples > 1 else ""
+        print(
+            f"{model}: {missing} answers are missing or stale; run `search-evals answer --model {model}{more}`",
+            file=sys.stderr,
+        )
         return 2
 
+    # With one sample the table is as it always was, so CI's output and the
+    # README's numbers keep their meaning. With N, every count is of answers,
+    # and pass^N is of questions: correct (or, unanswerable, refused) in all N.
+    several = samples > 1
+    counted = "answers" if several else "questions"
+    pass_n = f"pass^{samples}"
     print(f"{model}, from the first {EXCERPTS_PER_QUESTION} pieces of {CHUNK_SIZE} characters by {embedding_model}")
+    if several:
+        print(f"{samples} samples a question")
     print("Questions the files answer:")
     print(
-        f"{'':8}{'questions':>10}{'correct':>9}{'refused':>9}{'evidence':>10}"
-        f"{'precision':>11}{'numbers':>9}{'language':>10}"
+        f"{'':8}{counted:>10}{'correct':>9}{'refused':>9}{'evidence':>10}"
+        f"{'precision':>11}{'numbers':>9}{'language':>10}" + (f"{pass_n:>9}" if several else "")
     )
-    answerable = [(q, g) for q, g, _ in graded if q.answerable]
+    answerable = [(q, g) for q, g, _, _ in graded if q.answerable]
     groups: dict[str, list[tuple[Question, Grade]]] = {lang: [] for lang in LANGUAGES}
     groups |= {"same": [], "across": []}
     for q, g in answerable:
@@ -333,10 +376,11 @@ def _score_answers(model: str, embedding_model: str, verbose: bool) -> int:
             f"{_mean([g.citation_precision for _, g in rows if g.citation_precision is not None]):>11}"
             f"{sum(bool(g.numbers_not_in_excerpts) for _, g in rows):>9}"
             f"{_mean([float(g.language == q.lang) for q, g in told]):>10}"
+            + (f"{_pass_all(rows):>9}" if several else "")
         )
     print("Questions the files do not answer:")
-    print(f"{'':8}{'questions':>10}{'refused':>9}{'numbers':>9}{'language':>10}")
-    unanswerable = [(q, g) for q, g, _ in graded if not q.answerable]
+    print(f"{'':8}{counted:>10}{'refused':>9}{'numbers':>9}{'language':>10}" + (f"{pass_n:>9}" if several else ""))
+    unanswerable = [(q, g) for q, g, _, _ in graded if not q.answerable]
     for label in (*LANGUAGES, "all"):
         rows = unanswerable if label == "all" else [(q, g) for q, g in unanswerable if q.lang == label]
         if not rows:
@@ -346,11 +390,22 @@ def _score_answers(model: str, embedding_model: str, verbose: bool) -> int:
             f"{label:8}{len(rows):>10}{sum(g.refused for _, g in rows):>9}"
             f"{sum(bool(g.numbers_not_in_excerpts) for _, g in rows):>9}"
             f"{_mean([float(g.language == q.lang) for q, g in told]):>10}"
+            + (f"{_pass_all(rows):>9}" if several else "")
         )
+
+    if several:
+        # The questions to read first: the model gets them right only sometimes.
+        right: dict[str, int] = {}
+        for q, g, _, _ in graded:
+            right[q.id] = right.get(q.id, 0) + g.correct
+        unsteady = [f"{i} {n}/{samples}" for i, n in right.items() if 0 < n < samples]
+        never = [i for i, n in right.items() if n == 0]
+        print(f"\nCorrect in some samples, not all ({len(unsteady)}): {', '.join(unsteady) or '—'}")
+        print(f"Correct in none ({len(never)}): {', '.join(never) or '—'}")
 
     if verbose:
         print("\nWhat fell short:")
-        for q, g, text in graded:
+        for q, g, text, sample in graded:
             flaws = []
             if not g.correct:
                 flaws.append("refused" if g.refused and q.answerable else "answered" if not q.answerable else f"facts {g.facts_said}/{g.facts}")
@@ -363,7 +418,7 @@ def _score_answers(model: str, embedding_model: str, verbose: bool) -> int:
             if g.language is not None and g.language != q.lang:
                 flaws.append(f"answered in {g.language}")
             if flaws:
-                print(f"{q.id} ({q.lang}) {'; '.join(flaws)}\n    Q: {q.text}\n    A: {text}")
+                print(f"{_label(q.id, sample, samples)} ({q.lang}) {'; '.join(flaws)}\n    Q: {q.text}\n    A: {text}")
     return 0
 
 # The free models of Workers AI that call tools, measured side by side. The
@@ -483,6 +538,14 @@ def _costs(days: int) -> int:
     return 0
 
 
+def _samples(text: str) -> int:
+    """A count of at least one: samples a question, or requests a run."""
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError("at least 1")
+    return n
+
+
 def _sizes(text: str) -> list[int]:
     return [int(part) for part in text.split(",") if part.strip()]
 
@@ -514,8 +577,14 @@ def main(argv: list[str] | None = None) -> int:
         command = commands.add_parser(name, help=text)
         command.add_argument("--model", default=ANSWER_MODEL)
         command.add_argument("--embedding-model", default=PIECES_MODEL)
+        command.add_argument(
+            "--samples", type=_samples, default=1, help="answers per question; each is a separate request"
+        )
         if name == "answer":
             command.add_argument("--dry-run", action="store_true", help="count what would be asked")
+            command.add_argument(
+                "--max-requests", type=_samples, default=None, help="ask at most this many in this run"
+            )
         else:
             command.add_argument("--verbose", action="store_true", help="show every answer that fell short")
     for name, text in (
@@ -538,9 +607,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "score-tools":
         return _score_tools(args.model, args.verbose)
     if args.command == "answer":
-        return _answer(args.model, args.embedding_model, args.dry_run)
+        return _answer(args.model, args.embedding_model, args.dry_run, args.samples, args.max_requests)
     if args.command == "score-answers":
-        return _score_answers(args.model, args.embedding_model, args.verbose)
+        return _score_answers(args.model, args.embedding_model, args.verbose, args.samples)
     if args.command == "check":
         return _check()
     if args.command == "embed-chunks":
