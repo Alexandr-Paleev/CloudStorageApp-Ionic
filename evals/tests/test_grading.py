@@ -174,3 +174,12 @@ class TestGrade:
     def test_a_number_from_the_question_is_not_invented(self) -> None:
         g = grade("Release 3.4 ships on 21 April.", "When does release 3.4 ship?", [["21 april"]], ["x"], ["on 21 April"])
         assert g.numbers_not_in_excerpts == ()
+
+    def test_a_year_from_a_files_name_is_not_invented(self) -> None:
+        # The message shows each piece under its file's name, which is where
+        # "the 2026 CV" comes from; no piece of either CV says 2026.
+        answer = "9+ лет в резюме 2026 года и 5+ лет в резюме 2022 года [1], [2]."
+        pieces = ["Backend engineer with 9+ years.", "Backend engineer with 5+ years."]
+        names = ["Marta-Ruiz-CV-2026.pdf", "Marta-Ruiz-CV-2022.pdf"]
+        assert grade(answer, "Сколько лет?", [["9"]], ["x"], pieces).numbers_not_in_excerpts == ("2022", "2026")
+        assert grade(answer, "Сколько лет?", [["9"]], ["x"], pieces, names).numbers_not_in_excerpts == ()

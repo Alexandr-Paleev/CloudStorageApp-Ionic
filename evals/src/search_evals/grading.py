@@ -14,8 +14,11 @@ time:
 - **citations**: the `[n]` it gives, and whether the pieces they point at hold
   the question's evidence.
 - **numbers not in the excerpts**: a number the answer states that neither the
-  excerpts it was given nor the question contain. A rough measure of making
-  things up, and a cheap one: invented amounts and dates are the harm here.
+  excerpts it was given, the names of their files nor the question contain. A
+  rough measure of making things up, and a cheap one: invented amounts and
+  dates are the harm here. The names count because the message shows each
+  piece under its file's name, and "CV-2026.pdf" is where "the 2026 CV" comes
+  from.
 - **language**: whether the answer is in the question's, told from its script
   and its common words; "cannot tell" for an answer that is a code or a name.
 
@@ -158,8 +161,10 @@ def grade(
     facts: Sequence[Sequence[str]],
     quotes: Sequence[str],
     excerpts: Sequence[str],
+    file_names: Sequence[str] = (),
 ) -> Grade:
-    """Grade one answer. `excerpts` are the pieces it was given, [1] first."""
+    """Grade one answer. `excerpts` are the pieces it was given, [1] first;
+    `file_names`, the names of the files they come from, as the message shows them."""
     did_refuse = refused(answer)
     said = sum(says(answer, alternatives) for alternatives in facts)
     answerable = bool(quotes)
@@ -182,6 +187,6 @@ def grade(
         citations_out_of_range=len(cited) - len(pointed),
         evidence_cited=evidence_cited,
         citation_precision=citation_precision,
-        numbers_not_in_excerpts=tuple(numbers_not_in(answer, [*excerpts, question])),
+        numbers_not_in_excerpts=tuple(numbers_not_in(answer, [*excerpts, *file_names, question])),
         language=answer_language(answer),
     )

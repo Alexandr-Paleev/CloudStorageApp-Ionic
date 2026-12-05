@@ -333,6 +333,7 @@ def _score_answers(model: str, embedding_model: str, verbose: bool, samples: int
                 [list(alternatives) for alternatives in q.facts],
                 [e.quote for e in q.evidence],
                 [p.text for p in given],
+                [by_id[p.doc].name for p in given],
             )
             graded.append((q, g, row.answer, sample))
     if missing:
