@@ -75,6 +75,26 @@ export const SEARCH_FLOORS: Readonly<Record<string, number>> = {
 };
 
 /**
+ * How alike two files must be, by the mean of their pieces' vectors
+ * (`meanVector`, migration 029), for an answer that cites one to name the
+ * other. In the eval (evals/README.md, "Files alike"), on both models, two
+ * versions of one CV are 0.86 to 0.88 alike and two months of one bill 0.95 to
+ * 0.96, and no other pair of the seventeen files passes 0.73. A model nobody
+ * measured has no floor, and its answers name no file as alike.
+ */
+export const SIMILAR_FILES_FLOORS: Readonly<Record<string, number>> = {
+  'voyage-4': 0.8,
+  '@cf/baai/bge-m3': 0.8,
+};
+
+/** The floor above which this model's files count as alike; null if unmeasured. */
+export function similarFilesFloor(model: string): number | null {
+  // Own keys only, as searchFloor.
+  const own = Object.prototype.hasOwnProperty.call(SIMILAR_FILES_FLOORS, model);
+  return (own ? SIMILAR_FILES_FLOORS[model] : undefined) ?? null;
+}
+
+/**
  * The pieces a question is answered from (ADR 0019, chunks.ts): at most this
  * many characters each, the size the eval chose over 800, 1,200 and 1,600, and
  * the overlap it measured them with, 15% of it.
@@ -223,6 +243,22 @@ export function normalizeTags(raw: unknown): string[] {
  */
 export function toVectorLiteral(vector: number[]): string {
   return JSON.stringify(vector);
+}
+
+/**
+ * The mean of vectors of one length, place by place: what pgvector's `avg`
+ * gives, so a file indexed now and one filled in by migration 029 compare
+ * alike. Null for none.
+ */
+export function meanVector(vectors: readonly (readonly number[])[]): number[] | null {
+  const first = vectors[0];
+  if (!first) return null;
+  const sum = new Array<number>(first.length).fill(0);
+  for (const vector of vectors) {
+    if (vector.length !== first.length) throw new Error('Vectors of different lengths');
+    for (let i = 0; i < vector.length; i++) sum[i]! += vector[i]!;
+  }
+  return sum.map((value) => value / vectors.length);
 }
 
 /**

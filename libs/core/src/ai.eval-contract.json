@@ -12,6 +12,10 @@
       "voyage-4": 0.25,
       "@cf/baai/bge-m3": 0.4
     },
+    "SIMILAR_FILES_FLOORS": {
+      "voyage-4": 0.8,
+      "@cf/baai/bge-m3": 0.8
+    },
     "CHUNK_SIZE": 400,
     "CHUNK_OVERLAP": 60
   },

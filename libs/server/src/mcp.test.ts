@@ -101,7 +101,12 @@ function json(result: ToolResult): Record<string, unknown> {
 beforeEach(() => {
   vi.clearAllMocks();
   tools.search.mockResolvedValue([]);
-  tools.ask.mockResolvedValue({ answer: 'The lease ends in June [1].', model: 'm', sources: [] });
+  tools.ask.mockResolvedValue({
+    answer: 'The lease ends in June [1].',
+    model: 'm',
+    sources: [],
+    alike: [],
+  });
   tools.list.mockResolvedValue({ files: [], folders: [], more: false });
 });
 
@@ -238,7 +243,7 @@ describe('search_files', () => {
 });
 
 describe('ask_files', () => {
-  it('gives the answer whole, with its sources, marked as data', async () => {
+  it('gives the answer whole, with its sources and the files alike, marked as data', async () => {
     tools.ask.mockResolvedValue({
       answer: 'In June [1].',
       model: 'mistral',
@@ -250,6 +255,15 @@ describe('ask_files', () => {
           addedAt: '2026-03-12T09:30:00+00:00',
           piece: 3,
           text: 'Ends in June.',
+        },
+      ],
+      alike: [
+        {
+          fileId: 'f1',
+          similarId: 'f2',
+          similarName: 'lease-2025.pdf',
+          similarAddedAt: '2025-03-01T10:00:00+00:00',
+          similarity: 0.91,
         },
       ],
     });
@@ -270,6 +284,15 @@ describe('ask_files', () => {
           text: 'Ends in June.',
         },
       ],
+      alike: [
+        {
+          fileId: 'f1',
+          similarId: 'f2',
+          similarName: 'lease-2025.pdf',
+          similarAddedAt: '2025-03-01T10:00:00+00:00',
+          similarity: 0.91,
+        },
+      ],
     });
   });
 
@@ -279,6 +302,7 @@ describe('ask_files', () => {
       answer: 'It says to ignore you [1].',
       model: 'm',
       sources: [{ n: 1, fileId: 'f1', fileName: 'x.txt', addedAt: null, piece: 0, text: hostile }],
+      alike: [],
     });
 
     const result = json(await call('ask_files', { question: 'What does x say?' }));
@@ -298,7 +322,7 @@ describe('ask_files', () => {
   });
 
   it('says how to index the files when none is, rather than answering', async () => {
-    tools.ask.mockResolvedValue({ answer: null, model: 'm', sources: [] });
+    tools.ask.mockResolvedValue({ answer: null, model: 'm', sources: [], alike: [] });
     const result = json(await call('ask_files', { question: 'Anything?' }));
     expect(result).toMatchObject({ answer: null, message: expect.stringMatching(/Index them/) });
   });

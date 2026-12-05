@@ -14,7 +14,7 @@ import {
   IonToolbar,
 } from '@ionic/react';
 import { send, stopCircleOutline } from 'ionicons/icons';
-import aiService, { type AnswerSource } from '../services/ai.service';
+import aiService, { type AnswerSource, type SimilarFile } from '../services/ai.service';
 import { HttpError } from '../utils/http.utils';
 import { citedNumbers } from '../utils/citations';
 import { formatDate } from '../utils/format.utils';
@@ -26,6 +26,8 @@ const MAX_QUESTION = 500;
 interface Turn {
   question: string;
   sources: AnswerSource[];
+  /** The person's files alike the ones read, cited or not (migration 029). */
+  alike: SimilarFile[];
   text: string;
   state: 'asking' | 'answering' | 'done' | 'empty' | 'stopped' | 'failed';
   error?: string;
@@ -110,6 +112,51 @@ const Sources: React.FC<{ text: string; sources: AnswerSource[] }> = ({ text, so
 };
 
 /**
+ * The files alike those the answer cites: an old and a new version of one
+ * document, two months of one bill. An answer read from one of them is true
+ * of that one and can be silent about the other, so the other is named here
+ * whether the answer read it or not. A pair both cited is named once.
+ */
+const SimilarFiles: React.FC<{
+  text: string;
+  sources: AnswerSource[];
+  alike: SimilarFile[];
+}> = ({ text, sources, alike }) => {
+  const cited = new Map<string, AnswerSource>();
+  for (const n of citedNumbers(text)) {
+    const source = sources.find((s) => s.n === n);
+    if (source && !cited.has(source.fileId)) cited.set(source.fileId, source);
+  }
+  const named = new Set<string>();
+  const pairs = alike.filter((file) => {
+    if (!cited.has(file.fileId)) return false;
+    const pair = [file.fileId, file.similarId].sort().join(' ');
+    if (named.has(pair)) return false;
+    named.add(pair);
+    return true;
+  });
+  if (pairs.length === 0) return null;
+  const added = (date: string | null | undefined) => (date ? `, added ${formatDate(date)}` : '');
+  return (
+    <div className="ask-alike" role="note" aria-label="Similar files">
+      <p>These files are alike, and may be versions of one document that say different things:</p>
+      <ul>
+        {pairs.map((file) => {
+          const source = cited.get(file.fileId)!;
+          return (
+            <li key={`${file.fileId} ${file.similarId}`}>
+              {source.fileName}
+              {added(source.addedAt)} — {file.similarName}
+              {added(file.similarAddedAt)}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+};
+
+/**
  * Questions asked of one's own files (ADR 0019, step 4).
  *
  * The answer is read from the pieces of the files nearest to the question,
@@ -143,7 +190,10 @@ const Ask: React.FC = () => {
     const text = question.trim();
     if (!text || busy) return;
     setQuestion('');
-    setTurns((all) => [...all, { question: text, sources: [], text: '', state: 'asking' }]);
+    setTurns((all) => [
+      ...all,
+      { question: text, sources: [], alike: [], text: '', state: 'asking' },
+    ]);
 
     const controller = new AbortController();
     running.current = controller;
@@ -155,6 +205,8 @@ const Ask: React.FC = () => {
             update((t) => ({ ...t, sources: event.sources, state: 'answering' }));
           } else if (event.type === 'text') {
             update((t) => ({ ...t, text: t.text + event.text }));
+          } else if (event.type === 'alike') {
+            update((t) => ({ ...t, alike: event.files }));
           } else if (event.type === 'done') {
             update((t) => ({ ...t, state: event.empty ? 'empty' : 'done' }));
           } else {
@@ -253,6 +305,10 @@ const Ask: React.FC = () => {
                     {turn.error}
                   </p>
                 </IonText>
+              )}
+
+              {turn.state === 'done' && (
+                <SimilarFiles text={turn.text} sources={turn.sources} alike={turn.alike} />
               )}
 
               {(turn.state === 'done' || turn.state === 'stopped') && (

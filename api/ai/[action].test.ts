@@ -24,6 +24,7 @@ import {
   SEARCH_RESULTS,
   TEXT_SAMPLE_BYTES,
   searchFloor,
+  toVectorLiteral,
 } from '../../libs/core/src/ai';
 import { FILE_TEXT_IS_DATA } from '../../libs/server/src/mcp-tools';
 import { chunkText } from '../../libs/core/src/chunks';
@@ -45,6 +46,7 @@ const {
   presign,
   rpc,
   callerRpc,
+  similarRpc,
   answer,
   report,
 } = vi.hoisted(() => ({
@@ -67,6 +69,9 @@ const {
   presign: vi.fn(),
   rpc: vi.fn(),
   callerRpc: vi.fn(),
+  // similar_files (029) apart from the search, so a test of the pieces is not
+  // answered with them twice.
+  similarRpc: vi.fn(),
   answer: vi.fn(),
   report: vi.fn(),
 }));
@@ -85,7 +90,8 @@ vi.mock('../../libs/server/src/auth', () => ({
   // The database as the caller sees it, for match_chunks (migration 022) and
   // for what /mcp reads: match_files, the folders, the files (ADR 0020).
   supabaseAsCaller: () => ({
-    rpc: (...args: unknown[]) => callerRpc(...args),
+    rpc: (name: string, args: unknown) =>
+      name === 'similar_files' ? similarRpc(args) : callerRpc(name, args),
     from: (table: string) => db.client!.from(table),
   }),
 }));
@@ -228,6 +234,7 @@ beforeEach(() => {
     answer: (...args: unknown[]) => answer(...args),
   });
   callerRpc.mockResolvedValue({ data: [], error: null });
+  similarRpc.mockResolvedValue({ data: [], error: null });
   answer.mockImplementation(async function* () {
     yield 'The rent is 950 euros ';
     yield '[1].';
@@ -723,6 +730,35 @@ describe('the pieces a question is answered from (ADR 0019)', () => {
     expect(res.body).toMatchObject({ indexed: true, pieces: expected.length });
   });
 
+  it('keeps the mean of the pieces, which says which files are alike (029)', async () => {
+    serving('Clause one says the rent is 950 euros.\n\n'.repeat(40));
+    withFile({ name: 'lease.txt', type: 'text/plain' });
+    embedMany.mockImplementation(async (texts: string[]) =>
+      texts.map((_, i) => (i % 2 === 0 ? [1, 0, 0] : [0, 1, 0]))
+    );
+
+    await handler(index('file-1'), mockResponse());
+
+    const count = insertedPieces().length;
+    expect(count).toBeGreaterThan(1);
+    const evens = Math.ceil(count / 2);
+    const update = db.calls.find((c) => c.table === 'file_embeddings' && c.op === 'update');
+    expect(update?.args).toEqual([
+      { pieces_mean: toVectorLiteral([evens / count, (count - evens) / count, 0]) },
+    ]);
+    // The row is the caller's file's, and no other.
+    expect(db.calls).toContainEqual({
+      table: 'file_embeddings',
+      op: 'eq',
+      args: ['file_id', 'file-1'],
+    });
+    expect(db.calls).toContainEqual({
+      table: 'file_embeddings',
+      op: 'eq',
+      args: ['user_id', 'user-1'],
+    });
+  });
+
   it('keeps at most MAX_PIECES_PER_FILE pieces of a long file', async () => {
     serving('A sentence of the file that goes on. '.repeat(5000));
     withFile({ name: 'book.txt', type: 'text/plain' });
@@ -1137,6 +1173,7 @@ describe('ask (ADR 0019)', () => {
       p_outcome: 'ok',
     });
     expect(Object.keys(call.p_steps as object).sort()).toEqual([
+      'alike',
       'embed',
       'first_word',
       'match',
@@ -1411,6 +1448,67 @@ describe('ask (ADR 0019)', () => {
     expect(answer).not.toHaveBeenCalled();
   });
 
+  const CV_ALIKE = {
+    file_id: 'f-1',
+    similar_id: 'f-7',
+    similar_name: 'lease-2025.pdf',
+    similar_added_at: '2025-03-01T10:00:00+00:00',
+    similarity: 0.91,
+  };
+
+  it('names the files alike the ones it read, before done, asked as the caller', async () => {
+    callerRpc.mockResolvedValue({
+      data: [PIECES[0]!, { ...PIECES[0]!, chunk_index: 3, content: 'Due on the 1st.' }, PIECES[1]!],
+      error: null,
+    });
+    similarRpc.mockResolvedValue({ data: [CV_ALIKE], error: null });
+    const res = mockResponse();
+
+    await handler(ask('How much is the rent?'), res);
+
+    expect(similarRpc).toHaveBeenCalledWith({
+      file_ids: ['f-1', 'f-2'],
+      model_name: EMBEDDING_MODEL,
+      min_similarity: 0.8,
+    });
+    const sent = lines(res);
+    expect(sent.map((line) => line.type)).toEqual(['sources', 'text', 'text', 'alike', 'done']);
+    expect(sent[3]).toEqual({
+      type: 'alike',
+      files: [
+        {
+          fileId: 'f-1',
+          similarId: 'f-7',
+          similarName: 'lease-2025.pdf',
+          similarAddedAt: '2025-03-01T10:00:00+00:00',
+          similarity: 0.91,
+        },
+      ],
+    });
+  });
+
+  it('answers in full without the files alike when they cannot be found', async () => {
+    callerRpc.mockResolvedValue({ data: PIECES, error: null });
+    similarRpc.mockResolvedValue({
+      data: null,
+      error: { message: 'Could not find the function public.similar_files' },
+    });
+    const res = mockResponse();
+
+    await handler(ask('How much is the rent?'), res);
+
+    expect(lines(res).map((line) => line.type)).toEqual(['sources', 'text', 'text', 'done']);
+  });
+
+  it('says nothing of files alike when none is', async () => {
+    callerRpc.mockResolvedValue({ data: PIECES, error: null });
+    const res = mockResponse();
+
+    await handler(ask('How much is the rent?'), res);
+
+    expect(lines(res).map((line) => line.type)).toEqual(['sources', 'text', 'text', 'done']);
+  });
+
   it('names migration 022 when the search for pieces is missing', async () => {
     callerRpc.mockResolvedValue({
       data: null,
@@ -1660,6 +1758,7 @@ describe('mcp (ADR 0020)', () => {
       );
       expect(result).toEqual({
         note: FILE_TEXT_IS_DATA,
+        alike: [],
         answer: 'The rent is 950 euros [1].',
         model: '@cf/mistralai/mistral-small-3.1-24b-instruct',
         sources: [
@@ -1673,6 +1772,34 @@ describe('mcp (ADR 0020)', () => {
           },
         ],
       });
+    });
+
+    it('names the files alike beside the answer', async () => {
+      callerRpc.mockResolvedValue({ data: PIECES, error: null });
+      similarRpc.mockResolvedValue({
+        data: [
+          {
+            file_id: 'f-1',
+            similar_id: 'f-7',
+            similar_name: 'lease-2025.pdf',
+            similar_added_at: '2025-03-01T10:00:00+00:00',
+            similarity: 0.91,
+          },
+        ],
+        error: null,
+      });
+
+      const result = json(await call('ask_files', { question: 'How much is the rent?' }));
+
+      expect(result.alike).toEqual([
+        {
+          fileId: 'f-1',
+          similarId: 'f-7',
+          similarName: 'lease-2025.pdf',
+          similarAddedAt: '2025-03-01T10:00:00+00:00',
+          similarity: 0.91,
+        },
+      ]);
     });
 
     it('asks no model when nothing is indexed', async () => {

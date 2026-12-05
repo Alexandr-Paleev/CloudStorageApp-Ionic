@@ -86,6 +86,25 @@
   overflow-wrap: anywhere;
 }
 
+.ask-alike {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--ion-color-warning);
+  border-radius: 6px;
+  background: var(--ion-color-light);
+  font-size: 13px;
+}
+
+.ask-alike p,
+.ask-alike ul {
+  margin: 0;
+}
+
+.ask-alike ul {
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+}
+
 .ask-source-added {
   font-weight: 400;
   color: var(--ion-color-medium);

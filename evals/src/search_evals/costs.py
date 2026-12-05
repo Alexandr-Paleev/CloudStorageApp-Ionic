@@ -42,7 +42,7 @@ CLAUDE_OUTPUT_PER_TOKEN = 20 / 1_000_000
 PAGE = 1_000
 COLUMNS = "at,action,surface,backend,outcome,total_ms,steps,neurons,input_tokens,output_tokens"
 # The order a call takes its steps in, so a table reads as the call ran.
-STEP_ORDER = ("read", "describe", "embed", "match", "first_word", "model", "pieces")
+STEP_ORDER = ("read", "describe", "embed", "match", "alike", "first_word", "model", "pieces")
 TIMEOUT_S = 30
 
 

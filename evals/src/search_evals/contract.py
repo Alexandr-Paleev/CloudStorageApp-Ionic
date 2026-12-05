@@ -31,6 +31,12 @@ MAX_TAG_CHARS = int(CONSTANTS["MAX_TAG_CHARS"])
 SEARCH_RESULTS = int(CONSTANTS["SEARCH_RESULTS"])
 SEARCH_MIN_SIMILARITY = float(CONSTANTS["SEARCH_MIN_SIMILARITY"])
 SEARCH_FLOORS: dict[str, float] = {model: float(floor) for model, floor in CONSTANTS["SEARCH_FLOORS"].items()}
+# How alike two files must be, by the mean of their pieces, for an answer that
+# cites one to name the other (migration 029); tests/test_similar_files.py
+# holds it to the files in data/.
+SIMILAR_FILES_FLOORS: dict[str, float] = {
+    model: float(floor) for model, floor in CONSTANTS["SIMILAR_FILES_FLOORS"].items()
+}
 # The size of a piece of text, and how much of the one before it repeats
 # (docs/decisions/0019): the size `score-chunks` chose, and its overlap.
 CHUNK_SIZE = int(CONSTANTS["CHUNK_SIZE"])

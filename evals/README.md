@@ -447,6 +447,34 @@ These numbers are the line a change is held to: what is meant to fix the
 versions is kept if at least two more questions are right in all three
 samples, and no question right in all three here is wrong in two of three.
 
+**Files alike** (2026-12-05). Whatever the model says, the app can name the
+other version itself. Each file's pieces have vectors; the mean of them says
+what the whole file is about, and two versions of one document are about the
+same thing. On the cached vectors, every pair of the seventeen files, by the
+cosine of their means:
+
+| | `bge-m3` | `voyage-4` |
+| --- | ---: | ---: |
+| the two electricity bills, February and March | 0.954 | 0.963 |
+| the two CVs, 2022 and 2026 | 0.880 | 0.864 |
+| the nearest other pair (car and home insurance) | 0.724 | 0.726 |
+
+At 0.8, on both models, the two pairs that are one document twice are alike
+and nothing else is, with no pair within 0.05 of the floor
+(`tests/test_similar_files.py`, the floor in `ai.eval-contract.json`). The
+bills count: a question about one month can be answered from the other. The
+vector of a file's description, which the search uses, tells them apart less
+well: on the search's sixty files a cover letter and a resume are more alike
+by it (0.833 on `bge-m3`) than two months of one bank statement (0.752).
+
+The app keeps each file's mean beside its description (migration 029) and,
+with every answer, names the files alike the ones it cites, with when each
+was added, whether the answer read them or not: of the 18 answers above
+about the two versions, 7 cited the 2026 CV alone, and in English the 2022
+CV's piece was not even among the eight read. Seventeen files with two such
+pairs are a small sample: how often the line names a file that is not a
+version of anything is measured on real accounts, not here.
+
 ## Choosing a tool
 
 An assistant reaches the files through `/mcp` ([decision 0020](../docs/decisions/0020-agents-read-the-files-through-mcp.md)),

@@ -46,10 +46,22 @@ export interface AnswerSource {
   content: string;
 }
 
+/** One of the person's files alike a file the answer read (migration 029):
+ *  an old and a new version of one document, two months of one bill. */
+export interface SimilarFile {
+  /** The file the answer read. */
+  fileId: string;
+  similarId: string;
+  similarName: string;
+  similarAddedAt: string;
+  similarity: number;
+}
+
 /** One line of the answer as `/api/ai/ask` streams it (ADR 0019). */
 export type AnswerEvent =
   | { type: 'sources'; model: string; sources: AnswerSource[] }
   | { type: 'text'; text: string }
+  | { type: 'alike'; files: SimilarFile[] }
   | { type: 'done'; empty?: boolean }
   | { type: 'error'; message: string };
 

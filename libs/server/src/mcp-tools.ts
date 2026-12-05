@@ -50,11 +50,29 @@ export interface Source {
   text: string;
 }
 
+/**
+ * One of the person's files alike a file the answer read (migration 029): an
+ * old and a new version of one document, two months of one bill. Named
+ * whether the answer cites it or not, since an answer read from one can be
+ * silent about the other.
+ */
+export interface SimilarFile {
+  /** The file the answer read. */
+  fileId: string;
+  /** The file like it, and when that one was added. */
+  similarId: string;
+  similarName: string;
+  similarAddedAt: string;
+  /** 1 is the same text; at least the model's floor (libs/core/src/ai.ts). */
+  similarity: number;
+}
+
 export interface Answer {
   /** Null when nothing is indexed: no model is asked to answer from nothing. */
   answer: string | null;
   model: string;
   sources: Source[];
+  alike: SimilarFile[];
 }
 
 export interface ListOptions {
