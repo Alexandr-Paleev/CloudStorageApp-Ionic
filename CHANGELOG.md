@@ -12,7 +12,7 @@ reasoning behind the larger decisions lives in
 
 ### Added
 
-- **An answer names the files like the ones it cites** (migration 029). Two
+- **An answer names the files like the ones it cites** (migrations 029, 030). Two
   versions of one document, an old CV and a new one, say different things,
   and an answer read from one was true of it and silent about the other: in
   the eval, 7 of 18 answers about two CVs gave the newer one's figure as "the
