@@ -21,6 +21,21 @@ reasoning behind the larger decisions lives in
   counted as fixed or as broken. `--max-requests` splits a long run over days,
   since the free quota is shared with production. With one sample, the
   default, the cache and the output are as before, byte for byte.
+- **Every question of the answers' eval asked three times, with eleven more
+  about the two versions of one CV.** 95 questions, 82 with an answer: 0.874
+  of 246 answers right, pass^3 0.841; of the 13 with none, 12 refused every
+  time. Of six questions on what the two CVs say differently, one is right
+  every time: most answers give the newer CV's figure as the CV's and say
+  nothing of the other file, and 3 of 18 join the two into one. The single
+  run had 66 of the first 73 right; 63 are right in all three. The new
+  questions were committed before they were asked (`evals/README.md`).
+
+### Fixed
+
+- **The answers' eval took a year from a file's name for a made-up number.**
+  The message shows each piece under its file's name, so "the 2026 CV" comes
+  from `…CV-2026.pdf`; the numbers rule read only the pieces. It reads the
+  names now.
 
 ### Security
 

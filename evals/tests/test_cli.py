@@ -115,6 +115,13 @@ def test_check_reads_the_documents_and_their_questions_too(
 class TestAnswers:
     """`answer` and `score-answers`, with the model stood in for and the cache in a temporary folder."""
 
+    # Counted from data/, so a question added there changes no test.
+    from search_evals.documents import load_questions as _load
+
+    ALL = len(_load())
+    ANSWERABLE = sum(q.answerable for q in _load())
+    NONE = ALL - ANSWERABLE
+
     @pytest.fixture
     def answers_in(self, tmp_path, monkeypatch: pytest.MonkeyPatch):
         from search_evals import cli
@@ -127,7 +134,7 @@ class TestAnswers:
         self, answers_in, capsys: pytest.CaptureFixture[str]
     ) -> None:
         assert main(["score-answers"]) == 2
-        assert "84 answers are missing or stale; run `search-evals answer" in capsys.readouterr().err
+        assert f"{self.ALL} answers are missing or stale; run `search-evals answer" in capsys.readouterr().err
 
     def test_asks_only_a_model_it_can_reach(self, answers_in, capsys: pytest.CaptureFixture[str]) -> None:
         assert main(["answer", "--model", "claude-opus-5-5"]) == 2
@@ -138,7 +145,7 @@ class TestAnswers:
 
         monkeypatch.setattr(cli, "cloudflare_answer", lambda *args: pytest.fail("asked the model"))
         assert main(["answer", "--dry-run"]) == 0
-        assert "84 questions to ask" in capsys.readouterr().out
+        assert f"{self.ALL} questions to ask" in capsys.readouterr().out
 
     def test_asks_each_question_once_then_grades_from_the_cache(
         self, answers_in, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -155,19 +162,19 @@ class TestAnswers:
 
         monkeypatch.setattr(cli, "cloudflare_answer", model)
         assert main(["answer"]) == 0
-        assert len(seen) == 84
+        assert len(seen) == self.ALL
         # The message names the pieces it was given and the language to answer in.
         assert seen[0].startswith("<excerpts>\n[1] ") and seen[0].endswith("Answer in Russian.")
 
         assert main(["answer"]) == 0
-        assert len(seen) == 84  # nothing asked twice
+        assert len(seen) == self.ALL  # nothing asked twice
 
         capsys.readouterr()
         assert main(["score-answers", "--verbose"]) == 0
         out = capsys.readouterr().out
-        # A model that refuses everything is right eleven times and wrong seventy-three.
-        assert re.search(r"^all\s+73\s+0\.000\s+73\s", out, re.MULTILINE)
-        assert re.search(r"^all\s+11\s+11\s", out, re.MULTILINE)
+        # A model that refuses everything is right where no file answers, and wrong everywhere else.
+        assert re.search(rf"^all\s+{self.ANSWERABLE}\s+0\.000\s+{self.ANSWERABLE}\s", out, re.MULTILINE)
+        assert re.search(rf"^all\s+{self.NONE}\s+{self.NONE}\s", out, re.MULTILINE)
         assert "a01 (ru) refused" in out
 
     def test_asks_each_question_n_times_and_grades_how_many_were_right(
@@ -186,35 +193,35 @@ class TestAnswers:
 
         monkeypatch.setattr(cli, "cloudflare_answer", model)
         assert main(["answer", "--samples", "3"]) == 0
-        assert calls == 84 * 3
+        assert calls == self.ALL * 3
         assert main(["answer", "--samples", "3"]) == 0
-        assert calls == 84 * 3  # nothing asked twice
+        assert calls == self.ALL * 3  # nothing asked twice
         capsys.readouterr()
 
         assert main(["score-answers", "--samples", "3"]) == 0
         out = capsys.readouterr().out
         assert "3 samples a question" in out
-        # 73 questions × 3 answers, none right; pass^3 is of questions.
-        assert re.search(r"^all\s+219\s+0\.000\s.*\s0\.000$", out, re.MULTILINE)
-        # 11 × 3 answers, and no question refused all three times.
-        assert re.search(r"^all\s+33\s+\d+\s.*\s0\.000$", out, re.MULTILINE)
-        assert re.search(r"^Correct in some samples, not all \(11\): n\d+ [12]/3", out, re.MULTILINE)
-        assert "Correct in none (73): a01, " in out
+        # Three answers to each question the files answer, none right; pass^3 is of questions.
+        assert re.search(rf"^all\s+{self.ANSWERABLE * 3}\s+0\.000\s.*\s0\.000$", out, re.MULTILINE)
+        # Three to each of the others, and none refused all three times.
+        assert re.search(rf"^all\s+{self.NONE * 3}\s+\d+\s.*\s0\.000$", out, re.MULTILINE)
+        assert re.search(rf"^Correct in some samples, not all \({self.NONE}\): n\d+ [12]/3", out, re.MULTILINE)
+        assert f"Correct in none ({self.ANSWERABLE}): a01, " in out
 
         # One sample is the first of them, graded as before: no pass^ column.
         assert main(["score-answers"]) == 0
         out = capsys.readouterr().out
         assert "pass^" not in out
         assert re.search(r"^\s+questions\s+correct", out, re.MULTILINE)
-        assert re.search(r"^all\s+73\s+0\.000\s", out, re.MULTILINE)
+        assert re.search(rf"^all\s+{self.ANSWERABLE}\s+0\.000\s", out, re.MULTILINE)
 
         # A fourth sample is not cached until it is asked for.
         assert main(["score-answers", "--samples", "4"]) == 2
         err = capsys.readouterr().err
-        assert "84 answers are missing or stale; run `search-evals answer --model" in err
+        assert f"{self.ALL} answers are missing or stale; run `search-evals answer --model" in err
         assert err.rstrip().endswith("--samples 4`")
         assert main(["answer", "--samples", "4"]) == 0
-        assert calls == 84 * 4
+        assert calls == self.ALL * 4
 
     def test_a_long_run_is_asked_in_parts(
         self, answers_in, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -233,9 +240,9 @@ class TestAnswers:
         assert "100 questions to ask" in capsys.readouterr().out and calls == 0
         assert main(["answer", "--samples", "2", "--max-requests", "100"]) == 0
         assert calls == 100
-        assert "68 left to ask" in capsys.readouterr().out
+        assert f"{self.ALL * 2 - 100} left to ask" in capsys.readouterr().out
         assert main(["answer", "--samples", "2", "--max-requests", "100"]) == 0
-        assert calls == 168
+        assert calls == self.ALL * 2
         assert "left to ask" not in capsys.readouterr().out
         assert main(["score-answers", "--samples", "2"]) == 0
 
