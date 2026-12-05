@@ -108,6 +108,60 @@ describe('Ask', () => {
     expect(bill).not.toHaveTextContent('added');
   });
 
+  describe('files alike (migration 029)', () => {
+    const OLD_LEASE = {
+      fileId: 'f-1',
+      similarId: 'f-7',
+      similarName: 'lease-2025.pdf',
+      similarAddedAt: '2025-03-01T10:00:00Z',
+      similarity: 0.91,
+    };
+    const answeringWith = (text: string, files: (typeof OLD_LEASE)[]) =>
+      ask.mockImplementation(
+        answering(
+          { type: 'sources', model: 'm', sources: SOURCES },
+          { type: 'text', text },
+          { type: 'alike', files },
+          { type: 'done' }
+        )
+      );
+    const day = (iso: string) => new Date(iso).toLocaleDateString();
+
+    it('names a file like the one cited, though the answer never read it', async () => {
+      answeringWith('Your lease ends on 31 January 2027 [1].', [OLD_LEASE]);
+      show();
+      askAloud('When does my lease end?');
+
+      const note = await screen.findByRole('note', { name: 'Similar files' });
+      expect(note).toHaveTextContent('may be versions of one document that say different things');
+      expect(note).toHaveTextContent(
+        `lease.pdf, added ${day(SOURCES[0]!.addedAt!)} — lease-2025.pdf, added ${day(OLD_LEASE.similarAddedAt)}`
+      );
+    });
+
+    it('names two cited files that are alike once', async () => {
+      answeringWith('The lease [1], the bill [2].', [
+        { ...OLD_LEASE, similarId: 'f-2', similarName: 'bill.pdf' },
+        { ...OLD_LEASE, fileId: 'f-2', similarId: 'f-1', similarName: 'lease.pdf' },
+      ]);
+      show();
+      askAloud('What do my files say?');
+
+      const note = await screen.findByRole('note', { name: 'Similar files' });
+      expect(within(note).getAllByRole('listitem')).toHaveLength(1);
+    });
+
+    it('says nothing of a file alike one the answer does not cite', async () => {
+      // The bill was read, and is like another; the answer cites only the lease.
+      answeringWith('Your lease ends on 31 January 2027 [1].', [{ ...OLD_LEASE, fileId: 'f-2' }]);
+      show();
+      askAloud('When does my lease end?');
+
+      await screen.findByRole('list', { name: 'Sources' });
+      expect(screen.queryByRole('note', { name: 'Similar files' })).not.toBeInTheDocument();
+    });
+  });
+
   it('opens the file a citation points at', async () => {
     show();
     askAloud('When does my lease end?');
@@ -276,11 +330,30 @@ describe('Ask', () => {
 
   /* The question, the answer and the files' names are the owner's. */
   it('lets neither Hotjar nor Sentry read what was asked, answered or cited', async () => {
+    ask.mockImplementation(
+      answering(
+        { type: 'sources', model: 'm', sources: SOURCES },
+        { type: 'text', text: 'Your lease ends on 31 January 2027 [1].' },
+        {
+          type: 'alike',
+          files: [
+            {
+              fileId: 'f-1',
+              similarId: 'f-7',
+              similarName: 'lease-2025.pdf',
+              similarAddedAt: '2025-03-01T10:00:00Z',
+              similarity: 0.91,
+            },
+          ],
+        },
+        { type: 'done' }
+      )
+    );
     show();
     askAloud('Until when is my flat rented?');
-    await screen.findByText(/Your lease ends on 31 January 2027/);
+    await screen.findByRole('note', { name: 'Similar files' });
 
-    for (const text of ['my flat rented', 'Your lease ends', 'lease.pdf']) {
+    for (const text of ['my flat rented', 'Your lease ends', 'lease.pdf', 'lease-2025.pdf']) {
       expect(whereHotjarWouldRead(text)).toEqual([]);
       expect(whereSentryWouldRead(text)).toEqual([]);
     }

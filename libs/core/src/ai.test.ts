@@ -9,11 +9,14 @@ import {
   SEARCH_FLOORS,
   SEARCH_MIN_SIMILARITY,
   SEARCH_RESULTS,
+  SIMILAR_FILES_FLOORS,
   clampSummary,
   embeddingInput,
   normalizeTags,
   planFor,
+  meanVector,
   searchFloor,
+  similarFilesFloor,
   toVectorLiteral,
   type IndexableFile,
   CHUNK_SIZE,
@@ -185,6 +188,7 @@ describe('the contract with the search eval', () => {
       SEARCH_RESULTS,
       SEARCH_MIN_SIMILARITY,
       SEARCH_FLOORS,
+      SIMILAR_FILES_FLOORS,
       CHUNK_SIZE,
       CHUNK_OVERLAP,
     });
@@ -207,6 +211,31 @@ describe('searchFloor', () => {
   it('falls back to the general floor for a model nobody measured', () => {
     expect(searchFloor('@cf/baai/bge-large-en-v1.5')).toBe(SEARCH_MIN_SIMILARITY);
     expect(searchFloor('constructor')).toBe(SEARCH_MIN_SIMILARITY);
+  });
+});
+
+describe('similarFilesFloor', () => {
+  it('gives each measured model its floor, and none to a model nobody measured', () => {
+    expect(similarFilesFloor('voyage-4')).toBe(0.8);
+    expect(similarFilesFloor('@cf/baai/bge-m3')).toBe(0.8);
+    expect(similarFilesFloor('@cf/baai/bge-large-en-v1.5')).toBeNull();
+    expect(similarFilesFloor('constructor')).toBeNull();
+  });
+});
+
+describe('meanVector', () => {
+  it("averages place by place, as pgvector's avg does", () => {
+    expect(
+      meanVector([
+        [1, 0, 2],
+        [3, 4, -2],
+      ])
+    ).toEqual([2, 2, 0]);
+  });
+
+  it('gives nothing for no vectors, and refuses vectors of two lengths', () => {
+    expect(meanVector([])).toBeNull();
+    expect(() => meanVector([[1, 2], [1]])).toThrow('different lengths');
   });
 });
 

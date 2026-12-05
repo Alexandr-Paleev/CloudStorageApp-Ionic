@@ -15,8 +15,10 @@ import {
   SEARCH_RESULTS,
   TEXT_SAMPLE_BYTES,
   embeddingInput,
+  meanVector,
   planFor,
   searchFloor,
+  similarFilesFloor,
   toVectorLiteral,
   type IndexPlan,
   type IndexableFile,
@@ -72,6 +74,7 @@ import {
   folderPaths,
   type FileTools,
   type ListOptions,
+  type SimilarFile,
 } from '../../libs/server/src/mcp-tools';
 
 /**
@@ -217,7 +220,8 @@ async function readFile(
   return { source: { kind: 'text', text: sample(text) }, text };
 }
 
-/** Replaces a file's pieces with these, under this backend's model. */
+/** Replaces a file's pieces with these, under this backend's model, and keeps
+ *  their mean, which tells which of the person's files are alike (029). */
 async function storePieces(
   file: FileRow,
   userId: string,
@@ -252,6 +256,14 @@ async function storePieces(
     }))
   );
   if (insertError) throw indexTableError('Could not store the pieces', insertError);
+
+  const mean = meanVector(vectors);
+  const { error: meanError } = await supabase
+    .from('file_embeddings')
+    .update({ pieces_mean: mean ? toVectorLiteral(mean) : null })
+    .eq('file_id', file.id)
+    .eq('user_id', userId);
+  if (meanError) throw indexTableError('Could not store the mean of the pieces', meanError);
 }
 
 /**
@@ -537,6 +549,51 @@ async function addedDates(caller: CallerDb, fileIds: string[]): Promise<Map<stri
 }
 
 /**
+ * The caller's files alike the ones an answer read (migration 029): an old
+ * and a new version of one document, two months of one bill. An answer read
+ * from one of them is true of that one, and can be silent about the other;
+ * the page and `ask_files` name it beside the answer, cited or not.
+ *
+ * Nothing here is worth an answer: a model nobody measured a floor for asks
+ * nothing, and a failure (029 not run yet, say) is reported and gives none.
+ */
+async function similarFiles(
+  req: VercelRequest,
+  fileIds: string[],
+  model: string,
+  route: string
+): Promise<SimilarFile[]> {
+  const floor = similarFilesFloor(model);
+  if (floor === null || fileIds.length === 0) return [];
+  try {
+    const { data, error } = await supabaseAsCaller(req).rpc('similar_files', {
+      file_ids: [...new Set(fileIds)],
+      model_name: model,
+      min_similarity: floor,
+    });
+    if (error) throw new Error(`Could not find the files alike: ${error.message}`);
+    const rows = (data ?? []) as {
+      file_id: string;
+      similar_id: string;
+      similar_name: string;
+      similar_added_at: string;
+      similarity: number;
+    }[];
+    return rows.map((row) => ({
+      fileId: row.file_id,
+      similarId: row.similar_id,
+      similarName: row.similar_name,
+      similarAddedAt: row.similar_added_at,
+      similarity: row.similarity,
+    }));
+  } catch (error) {
+    console.error('[ai]', error);
+    await report(error, { route, level: 'warning' });
+    return [];
+  }
+}
+
+/**
  * Answers a question from the caller's files, as it is written.
  *
  * The answer comes as lines of JSON (`application/x-ndjson`), so that the
@@ -544,6 +601,8 @@ async function addedDates(caller: CallerDb, fileIds: string[]): Promise<Map<stri
  *
  *   {"type":"sources","model":…,"sources":[{"n":1,"fileId":…,"fileName":…,"addedAt":…,"chunkIndex":…,"content":…}]}
  *   {"type":"text","text":"…"}            any number of these
+ *   {"type":"alike","files":[{"fileId":…,"similarId":…,"similarName":…,"similarAddedAt":…,"similarity":…}]}
+ *                                         when a file read has others like it
  *   {"type":"done"}                       or {"type":"error","message":…}
  *
  * Everything that can refuse does so before the first line, with a status
@@ -622,6 +681,17 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
     return;
   }
 
+  /* Asked beside the model, so it costs the answer no time; told once the
+     answer is written, which is when the page knows what it cites. */
+  const alike = step('alike', () =>
+    similarFiles(
+      req,
+      excerpts.map((e) => e.fileId),
+      backend.embeddingModel,
+      'ai/ask'
+    )
+  );
+
   try {
     await step('model', async () => {
       for await (const piece of backend.answer(excerpts, text, left.signal)) {
@@ -631,7 +701,11 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
       }
     });
     if (left.signal.aborted) setOutcome('aborted');
-    else send({ type: 'done' });
+    else {
+      const files = await alike;
+      if (files.length > 0) send({ type: 'alike', files });
+      send({ type: 'done' });
+    }
   } catch (error) {
     // Nobody is there to tell, and a stop asked for is not a failure.
     setOutcome(
@@ -842,19 +916,30 @@ function fileToolsFor(req: VercelRequest, userId: string, signal: AbortSignal): 
           // As /ask: nothing indexed, and no model is asked to answer from nothing.
           if (excerpts.length === 0) {
             setOutcome('empty');
-            return { answer: null, model: backend.answerModel, sources };
+            return { answer: null, model: backend.answerModel, sources, alike: [] };
           }
 
           /* Whole rather than streamed: a tool returns one result. `signal`
-           stops the model when the caller goes, as Stop does on the page. */
+           stops the model when the caller goes, as Stop does on the page.
+           The files alike are asked beside it, as on the page. */
           let answer = '';
-          await step('model', async () => {
-            for await (const piece of backend.answer(excerpts, question, signal)) {
-              markFirstWord();
-              answer += piece;
-            }
-          });
-          return { answer, model: backend.answerModel, sources };
+          const [, alike] = await Promise.all([
+            step('model', async () => {
+              for await (const piece of backend.answer(excerpts, question, signal)) {
+                markFirstWord();
+                answer += piece;
+              }
+            }),
+            step('alike', () =>
+              similarFiles(
+                req,
+                excerpts.map((e) => e.fileId),
+                backend.embeddingModel,
+                'ai/mcp'
+              )
+            ),
+          ]);
+          return { answer, model: backend.answerModel, sources, alike };
         });
       }),
 

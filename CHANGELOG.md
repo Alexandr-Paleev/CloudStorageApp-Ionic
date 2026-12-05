@@ -12,6 +12,18 @@ reasoning behind the larger decisions lives in
 
 ### Added
 
+- **An answer names the files like the ones it cites** (migration 029). Two
+  versions of one document, an old CV and a new one, say different things,
+  and an answer read from one was true of it and silent about the other: in
+  the eval, 7 of 18 answers about two CVs gave the newer one's figure as "the
+  CV's". Under the answer, the Ask page now lists each cited file with the
+  files alike it, and when each was added, whether the answer read them or
+  not; `ask_files` gives the same as `alike`. Two files are alike when the
+  mean of their pieces' vectors is at least 0.8 alike, which in the eval takes
+  the two CVs and two months of one bill and no other pair of seventeen
+  files. The mean is kept per file when it is indexed, and 029 fills it in for
+  the files indexed before. The search for them runs beside the model, and an
+  answer is given in full without it when it fails.
 - **The answers' eval asks each question several times and says how often
   it is right.** `search-evals answer --samples N` keeps N answers a question
   in `cache/`, and `score-answers --samples N` adds pass^N, the share of
