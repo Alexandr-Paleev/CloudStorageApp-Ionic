@@ -40,6 +40,8 @@ export interface AnswerSource {
   n: number;
   fileId: string;
   fileName: string;
+  /** When the file was added: the upload's date, not the document's. */
+  addedAt: string | null;
   chunkIndex: number;
   content: string;
 }

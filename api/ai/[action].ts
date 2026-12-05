@@ -474,6 +474,10 @@ async function indexFile(req: VercelRequest, res: VercelResponse, userId: string
   });
 }
 
+/** A piece the answer cites, and when its file was added: null for a file
+ *  removed between the search and the read of its date. */
+type Found = Excerpt & { addedAt: string | null };
+
 /**
  * The pieces nearest to a question, each text once, numbered as the answer
  * cites them, found by the caller's own search under the database's policies:
@@ -483,8 +487,9 @@ async function nearestPieces(
   req: VercelRequest,
   vector: number[],
   model: string
-): Promise<Excerpt[]> {
-  const { data, error } = await supabaseAsCaller(req).rpc('match_chunks', {
+): Promise<Found[]> {
+  const caller = supabaseAsCaller(req);
+  const { data, error } = await caller.rpc('match_chunks', {
     query_embedding: toVectorLiteral(vector),
     model_name: model,
     match_count: PIECES_SEARCHED,
@@ -499,13 +504,36 @@ async function nearestPieces(
     content: string;
   }[];
   // A copy of a file would otherwise take places of the eight with the same words.
-  return distinctPieces(rows, EXCERPTS_PER_QUESTION).map((row, i) => ({
+  const kept = distinctPieces(rows, EXCERPTS_PER_QUESTION);
+  const added = await addedDates(
+    caller,
+    kept.map((row) => row.file_id)
+  );
+  return kept.map((row, i) => ({
     n: i + 1,
     fileId: row.file_id,
     fileName: row.file_name,
     chunkIndex: row.chunk_index,
     content: row.content,
+    addedAt: added.get(row.file_id) ?? null,
   }));
+}
+
+/**
+ * When each file was added, read as the caller. Two versions of one document
+ * have one kind of name and say different things; the date beside each source
+ * is what tells the reader which is newer. It is the upload's date, not the
+ * document's, and is shown as "added".
+ */
+async function addedDates(caller: CallerDb, fileIds: string[]): Promise<Map<string, string>> {
+  if (fileIds.length === 0) return new Map();
+  const { data, error } = await caller
+    .from('files')
+    .select('id, created_at')
+    .in('id', [...new Set(fileIds)]);
+  if (error) throw new Error(`Could not read when the files were added: ${error.message}`);
+  const rows = (data ?? []) as { id: string; created_at: string }[];
+  return new Map(rows.map((row) => [row.id, row.created_at]));
 }
 
 /**
@@ -514,7 +542,7 @@ async function nearestPieces(
  * The answer comes as lines of JSON (`application/x-ndjson`), so that the
  * browser can show the sources at once and the words as they arrive:
  *
- *   {"type":"sources","model":…,"sources":[{"n":1,"fileId":…,"fileName":…,"chunkIndex":…,"content":…}]}
+ *   {"type":"sources","model":…,"sources":[{"n":1,"fileId":…,"fileName":…,"addedAt":…,"chunkIndex":…,"content":…}]}
  *   {"type":"text","text":"…"}            any number of these
  *   {"type":"done"}                       or {"type":"error","message":…}
  *
@@ -575,10 +603,11 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
   send({
     type: 'sources',
     model: backend.answerModel,
-    sources: excerpts.map(({ n, fileId, fileName, chunkIndex, content }) => ({
+    sources: excerpts.map(({ n, fileId, fileName, chunkIndex, content, addedAt }) => ({
       n,
       fileId,
       fileName,
+      addedAt,
       chunkIndex,
       content,
     })),
@@ -801,10 +830,11 @@ function fileToolsFor(req: VercelRequest, userId: string, signal: AbortSignal): 
           const excerpts = await step('match', () =>
             nearestPieces(req, vector, backend.embeddingModel)
           );
-          const sources = excerpts.map(({ n, fileId, fileName, chunkIndex, content }) => ({
+          const sources = excerpts.map(({ n, fileId, fileName, addedAt, chunkIndex, content }) => ({
             n,
             fileId,
             fileName,
+            addedAt,
             piece: chunkIndex,
             text: content,
           }));

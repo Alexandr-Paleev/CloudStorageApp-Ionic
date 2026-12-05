@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import Ask from './Ask';
 import { citedNumbers } from '../utils/citations';
@@ -18,10 +18,18 @@ const SOURCES = [
     n: 1,
     fileId: 'f-1',
     fileName: 'lease.pdf',
+    addedAt: '2026-03-12T09:30:00Z',
     chunkIndex: 2,
     content: 'The lease ends on 31 January 2027.',
   },
-  { n: 2, fileId: 'f-2', fileName: 'bill.pdf', chunkIndex: 0, content: 'Total: 86,40 euros.' },
+  {
+    n: 2,
+    fileId: 'f-2',
+    fileName: 'bill.pdf',
+    addedAt: null,
+    chunkIndex: 0,
+    content: 'Total: 86,40 euros.',
+  },
 ];
 
 /** An answer the route streams: these lines, in order. */
@@ -75,6 +83,29 @@ describe('Ask', () => {
     expect(sources).toHaveTextContent('The lease ends on 31 January 2027.');
     // Only what the answer cites: the bill was read, and is not what it says.
     expect(sources).not.toHaveTextContent('bill.pdf');
+  });
+
+  it('says when each cited file was added, and nothing where the date is gone', async () => {
+    ask.mockImplementation(
+      answering(
+        { type: 'sources', model: 'm', sources: SOURCES },
+        { type: 'text', text: 'The lease [1], the bill [2].' },
+        { type: 'done' }
+      )
+    );
+    show();
+    askAloud('What do my files say?');
+
+    await screen.findByRole('list', { name: 'Sources' });
+    const [lease, bill] = within(screen.getByRole('list', { name: 'Sources' })).getAllByRole(
+      'listitem'
+    );
+    // The upload's date, which is all the app knows: hence "added", not "dated".
+    const added = new Date(SOURCES[0]!.addedAt!).toLocaleDateString();
+    expect(lease).toHaveTextContent(`[1] lease.pdf · added ${added}`);
+    // The bill was removed while the question was answered.
+    expect(bill).toHaveTextContent('[2] bill.pdf');
+    expect(bill).not.toHaveTextContent('added');
   });
 
   it('opens the file a citation points at', async () => {

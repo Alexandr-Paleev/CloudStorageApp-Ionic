@@ -148,6 +148,15 @@ function withFile(
   db.calls = mock.calls;
 }
 
+/** The files a question's pieces came from, as the caller reads their dates:
+ *  the lease is there, the bill was removed after the search found it. */
+function withLeaseAdded(files: TableAnswer = { data: [{ id: 'f-1', created_at: LEASE_ADDED }] }) {
+  const mock = mockSupabase({ files });
+  db.client = mock.client;
+  db.calls = mock.calls;
+}
+const LEASE_ADDED = '2026-03-12T09:30:00+00:00';
+
 const index = (fileId?: string) =>
   mockRequest({ query: { action: 'index' }, body: fileId ? { fileId } : {} });
 
@@ -1156,6 +1165,7 @@ describe('ask (ADR 0019)', () => {
 
   it('streams the numbered sources first, then the answer, then done', async () => {
     callerRpc.mockResolvedValue({ data: PIECES, error: null });
+    withLeaseAdded();
     const res = mockResponse();
 
     await handler(ask('How much is the rent?'), res);
@@ -1174,6 +1184,7 @@ describe('ask (ADR 0019)', () => {
             n: 1,
             fileId: 'f-1',
             fileName: 'lease.pdf',
+            addedAt: LEASE_ADDED,
             chunkIndex: 2,
             content: 'The rent is 950 euros.',
           },
@@ -1181,6 +1192,7 @@ describe('ask (ADR 0019)', () => {
             n: 2,
             fileId: 'f-2',
             fileName: 'bill.pdf',
+            addedAt: null,
             chunkIndex: 0,
             content: 'Total: 86,40 euros.',
           },
@@ -1198,6 +1210,7 @@ describe('ask (ADR 0019)', () => {
           fileName: 'lease.pdf',
           chunkIndex: 2,
           content: 'The rent is 950 euros.',
+          addedAt: LEASE_ADDED,
         },
         {
           n: 2,
@@ -1205,6 +1218,7 @@ describe('ask (ADR 0019)', () => {
           fileName: 'bill.pdf',
           chunkIndex: 0,
           content: 'Total: 86,40 euros.',
+          addedAt: null,
         },
       ],
       'How much is the rent?',
@@ -1367,6 +1381,34 @@ describe('ask (ADR 0019)', () => {
     await handler(ask('Rent?'), res);
 
     expect(res.statusCode).toBe(429);
+  });
+
+  it('reads when each file was added as the caller, each file once', async () => {
+    // The lease's two pieces and the bill's one: two files.
+    callerRpc.mockResolvedValue({
+      data: [PIECES[0]!, { ...PIECES[0]!, chunk_index: 3, content: 'Due on the 1st.' }, PIECES[1]!],
+      error: null,
+    });
+    withLeaseAdded();
+
+    await handler(ask('How much is the rent?'), mockResponse());
+
+    expect(db.calls).toContainEqual({ table: 'files', op: 'select', args: ['id, created_at'] });
+    expect(db.calls).toContainEqual({ table: 'files', op: 'in', args: ['id', ['f-1', 'f-2']] });
+    // Only the dates: the model's message is what it was (evals/ holds it).
+    const given = answer.mock.calls[0]![0] as { addedAt: string | null }[];
+    expect(given.map((e) => e.addedAt)).toEqual([LEASE_ADDED, LEASE_ADDED, null]);
+  });
+
+  it('answers nothing it cannot date, and asks no model', async () => {
+    callerRpc.mockResolvedValue({ data: PIECES, error: null });
+    withLeaseAdded({ error: { message: 'connection reset' } });
+    const res = mockResponse();
+
+    await handler(ask('How much is the rent?'), res);
+
+    expect(res.statusCode).toBe(500);
+    expect(answer).not.toHaveBeenCalled();
   });
 
   it('names migration 022 when the search for pieces is missing', async () => {
@@ -1590,6 +1632,7 @@ describe('mcp (ADR 0020)', () => {
 
     it('claims a question, reads the pieces as /ask does, and gives the answer whole', async () => {
       callerRpc.mockResolvedValue({ data: PIECES, error: null });
+      withLeaseAdded();
 
       const result = json(await call('ask_files', { question: 'How much is the rent?' }));
 
@@ -1609,6 +1652,7 @@ describe('mcp (ADR 0020)', () => {
             fileName: 'lease.pdf',
             chunkIndex: 2,
             content: 'The rent is 950 euros.',
+            addedAt: LEASE_ADDED,
           },
         ],
         'How much is the rent?',
@@ -1619,7 +1663,14 @@ describe('mcp (ADR 0020)', () => {
         answer: 'The rent is 950 euros [1].',
         model: '@cf/mistralai/mistral-small-3.1-24b-instruct',
         sources: [
-          { n: 1, fileId: 'f-1', fileName: 'lease.pdf', piece: 2, text: 'The rent is 950 euros.' },
+          {
+            n: 1,
+            fileId: 'f-1',
+            fileName: 'lease.pdf',
+            addedAt: LEASE_ADDED,
+            piece: 2,
+            text: 'The rent is 950 euros.',
+          },
         ],
       });
     });

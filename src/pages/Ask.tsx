@@ -17,6 +17,7 @@ import { send, stopCircleOutline } from 'ionicons/icons';
 import aiService, { type AnswerSource } from '../services/ai.service';
 import { HttpError } from '../utils/http.utils';
 import { citedNumbers } from '../utils/citations';
+import { formatDate } from '../utils/format.utils';
 import './Ask.css';
 
 /** The longest question the route takes (`MAX_QUESTION_CHARS` on the server). */
@@ -76,7 +77,9 @@ const AnswerText: React.FC<{ text: string; sources: AnswerSource[] }> = ({ text,
   );
 };
 
-/** The pieces the answer cites, each with its file, for the reader to check it against. */
+/** The pieces the answer cites, each with its file and when it was added, for the
+ *  reader to check it against: two versions of one document are told apart by
+ *  the date. It is the upload's, not the document's own, hence "added". */
 const Sources: React.FC<{ text: string; sources: AnswerSource[] }> = ({ text, sources }) => {
   const navigate = useNavigate();
   const cited = citedNumbers(text)
@@ -94,6 +97,9 @@ const Sources: React.FC<{ text: string; sources: AnswerSource[] }> = ({ text, so
           >
             <span className="ask-source-name">
               [{source.n}] {source.fileName}
+              {source.addedAt && (
+                <span className="ask-source-added"> · added {formatDate(source.addedAt)}</span>
+              )}
             </span>
             <span className="ask-source-excerpt">{source.content}</span>
           </button>
