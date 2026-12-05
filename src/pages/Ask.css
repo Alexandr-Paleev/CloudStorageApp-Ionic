@@ -86,6 +86,11 @@
   overflow-wrap: anywhere;
 }
 
+.ask-source-added {
+  font-weight: 400;
+  color: var(--ion-color-medium);
+}
+
 .ask-source-excerpt {
   font-size: 13px;
   color: var(--ion-color-medium);

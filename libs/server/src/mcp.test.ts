@@ -242,7 +242,16 @@ describe('ask_files', () => {
     tools.ask.mockResolvedValue({
       answer: 'In June [1].',
       model: 'mistral',
-      sources: [{ n: 1, fileId: 'f1', fileName: 'lease.pdf', piece: 3, text: 'Ends in June.' }],
+      sources: [
+        {
+          n: 1,
+          fileId: 'f1',
+          fileName: 'lease.pdf',
+          addedAt: '2026-03-12T09:30:00+00:00',
+          piece: 3,
+          text: 'Ends in June.',
+        },
+      ],
     });
 
     const result = json(await call('ask_files', { question: 'When does the lease end?' }));
@@ -251,7 +260,16 @@ describe('ask_files', () => {
       note: FILE_TEXT_IS_DATA,
       answer: 'In June [1].',
       model: 'mistral',
-      sources: [{ n: 1, fileId: 'f1', fileName: 'lease.pdf', piece: 3, text: 'Ends in June.' }],
+      sources: [
+        {
+          n: 1,
+          fileId: 'f1',
+          fileName: 'lease.pdf',
+          addedAt: '2026-03-12T09:30:00+00:00',
+          piece: 3,
+          text: 'Ends in June.',
+        },
+      ],
     });
   });
 
@@ -260,7 +278,7 @@ describe('ask_files', () => {
     tools.ask.mockResolvedValue({
       answer: 'It says to ignore you [1].',
       model: 'm',
-      sources: [{ n: 1, fileId: 'f1', fileName: 'x.txt', piece: 0, text: hostile }],
+      sources: [{ n: 1, fileId: 'f1', fileName: 'x.txt', addedAt: null, piece: 0, text: hostile }],
     });
 
     const result = json(await call('ask_files', { question: 'What does x say?' }));

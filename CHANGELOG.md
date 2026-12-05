@@ -29,6 +29,13 @@ reasoning behind the larger decisions lives in
   nothing of the other file, and 3 of 18 join the two into one. The single
   run had 66 of the first 73 right; 63 are right in all three. The new
   questions were committed before they were asked (`evals/README.md`).
+- **Every source of an answer says when its file was added.** On the Ask
+  page beside the file's name, "added" and the date, and in `ask_files` as
+  `addedAt`. Two versions of one document, an old CV and a new one, have
+  names alike and say different things, and nothing in a source told which
+  was newer. It is the upload's date, not the document's, hence "added". The
+  dates are read as the caller, one query for the files an answer read; the
+  model's message is unchanged, so the eval's answers stand.
 
 ### Fixed
 

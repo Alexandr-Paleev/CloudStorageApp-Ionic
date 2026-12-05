@@ -42,6 +42,9 @@ export interface Source {
   n: number;
   fileId: string;
   fileName: string;
+  /** When the file was added to Cloud Storage, not the document's own date;
+   *  null for a file removed while the question was answered. */
+  addedAt: string | null;
   /** The piece's place in its file, from 0. */
   piece: number;
   text: string;
