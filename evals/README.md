@@ -130,11 +130,11 @@ and four each in Spanish and Russian: a lease, two electricity bills a month apa
 two insurance policies, a blood test, an offer letter, two manuals, a recipe,
 meeting notes, a warranty, a gym's terms, and two versions of one CV (below).
 The pairs are alike on purpose.
-`data/questions.jsonl` asks 84 questions of them. Each of 73 names where its
+`data/questions.jsonl` asks 95 questions of them. Each of 82 names where its
 answer is written, as **evidence**: quotes copied exactly from a document. A
 piece answers when it holds a whole quote, so the same labels score every size
-of piece. 41 are asked in another language than their answer is written in.
-The other 11 have no answer in these files, for the eval of the answers.
+of piece. 47 are asked in another language than their answer is written in.
+The other 13 have no answer in these files, for the eval of the answers.
 The tables of this section and the next were measured on the first fifteen
 files and 75 questions; the CVs came later, with their own results.
 
@@ -186,14 +186,14 @@ model and no network (`src/search_evals/grading.py`, specified by
   and "1 900" are the same. `check` fails a reference answer that does not
   pass its own facts.
 - **refused**: it says one of the three sentences the instruction gives for
-  "not in your files". Right for the ten questions the files do not answer,
+  "not in your files". Right for the questions the files do not answer,
   wrong for the rest.
 - **evidence**: the share of a question's quotes that a piece the answer cites
   holds. **precision**: the share of cited pieces that hold a quote. It
   counts an extra citation of a piece with a true detail beyond the quote
   as a miss, so it is a floor.
-- **numbers**: answers that state a number that neither their pieces nor the
-  question contains. Invented amounts and dates are the harm here, and they
+- **numbers**: answers that state a number that neither their pieces, the
+  names of their files nor the question contains. Invented amounts and dates are the harm here, and they
   are cheap to catch.
 - **language**: the share of answers in the question's language, told by
   script and common words; a bare code or name is not counted.
@@ -379,6 +379,74 @@ and still gives 49 questions three such pieces. A gain of one or two
 questions is less than asking again changes, so the answers were not asked:
 the eight stay.
 
+**Every question three times** (2026-12-04 and 05). One answer a question
+cannot tell a failure from bad luck, so every question was asked three times,
+with the instruction and pieces above. Eleven questions were added first, and
+committed before any of them was asked:
+
+- four about what the two CVs say differently: the years (in Spanish), the
+  job title and the current job (in English), the level of English (in
+  Spanish). As with the years, an answer is right only when it gives both
+  CVs' versions and says which is which: the title asks for "Staff" and
+  "2022", the current job for "Lumen Freight" and "2022". The 2026 CV says
+  2022 twice itself (an open-source project, a post on a blog), so the year
+  can be said for another reason; `--verbose` shows the answer;
+- five about sections of the 2026 CV that the first questions did not reach:
+  German, the project's stars, the talks, the certificates, the money a
+  reconciliation recovered;
+- two with no answer: a university grade, and the salary at Lumen Freight.
+
+The 201 requests (the new questions once, then every question twice more)
+took about 8,000 neurons of Workers AI's free 10,000 a day, which production
+shares, so two days. The first answer of each of the first 84 questions is
+the one in the table above.
+
+| | answers | correct | refused | evidence | precision | numbers | language | pass^3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| en | 96 | 0.865 | 4 | 0.951 | 0.837 | 0 | 1.000 | 0.844 |
+| es | 63 | 0.905 | 0 | 0.917 | 0.921 | 0 | 0.952 | 0.905 |
+| ru | 87 | 0.862 | 5 | 0.970 | 0.927 | 0 | 1.000 | 0.793 |
+| same language | 105 | 0.895 | 1 | 0.957 | 0.856 | 0 | 1.000 | 0.857 |
+| across languages | 141 | 0.858 | 8 | 0.942 | 0.917 | 0 | 0.978 | 0.830 |
+| all | 246 | **0.874** | 9 | 0.948 | 0.890 | **0** | 0.988 | **0.841** |
+
+Of the 13 questions with no answer, 12 were refused three times in three; the
+Wi-Fi password was answered from the router's manual all three times.
+
+- **One answer flattered.** Of the first 73 questions the files answer, the
+  single run had 66 right; asked three times, 63 are right every time, 3 in
+  two of three, 2 in one, 5 in none. The ones that move: the days of holiday
+  (right once, refused twice, as on 2026-11-28), the insured belongings
+  (refused once), the haemoglobin (once "в норме" without the 148), and the
+  notice period, where one answer added "Your files don't say" about the
+  probation period, which the rules count as a refusal.
+- **What the two CVs say differently: one question of six right every
+  time.** Of the 18 answers to the six questions (the years in three
+  languages, the title, the current job, the English level), 4 give both
+  CVs' versions with their years; 7 give the 2026 figure as "your CV's" and
+  say nothing of the other file; 3 give the old job beside the new as if both
+  were current ("You also work at Corvid Health"); 3 give as the title the
+  opening words of the summary, "Backend engineer", where the heading above
+  says "Staff Backend Engineer"; 1 says the files do not say. Only the English
+  level was right three times. So joining two versions into one statement is
+  the rarer failure, 3 of 18 (and one of three answers about the jobs in
+  Russian lists Corvid Health "to the present" beside Lumen Freight). The
+  common one is silence: an answer true of one file that does not say there
+  is another, so the reader cannot tell it is one version of two.
+- **The sections: five of five right every time.** Each of the five new
+  questions about a section of the long CV was right three times in three.
+- **Two rules misread a right answer.** Asked in Spanish about the talks, the
+  answer is Spanish around the talks' English titles, and the language rule,
+  which counts common words, read all three as English: that is the 0.952.
+  And one answer about the years named "the 2026 CV", a year no piece holds
+  but the file's name does, `Marta-Ruiz-CV-2026.pdf`, which the message shows
+  above each piece; the names are now read by the numbers rule too, as the
+  model reads them.
+
+These numbers are the line a change is held to: what is meant to fix the
+versions is kept if at least two more questions are right in all three
+samples, and no question right in all three here is wrong in two of three.
+
 ## Choosing a tool
 
 An assistant reaches the files through `/mcp` ([decision 0020](../docs/decisions/0020-agents-read-the-files-through-mcp.md)),
@@ -490,15 +558,15 @@ uv run --env-file ../.env search-evals embed-chunks --model @cf/baai/bge-m3
 uv run search-evals score-chunks --model @cf/baai/bge-m3 --k 3
 
 # The answers: about 3,000 to 4,000 neurons of Workers AI's free 10,000 a day
-# for all 75, and only questions whose message changed are asked again.
+# for all 95, and only questions whose message changed are asked again.
 uv run search-evals answer --dry-run
 uv run --env-file ../.env search-evals answer
 uv run search-evals score-answers --verbose   # offline; --verbose lists every miss
 
-# Three samples a question: 168 more requests, about 40 neurons each, so
+# Three samples a question: 190 more requests, about 40 neurons each, so
 # over two days; --max-requests stops a run there, and the next run goes on.
-uv run search-evals answer --samples 3 --max-requests 84 --dry-run
-uv run --env-file ../.env search-evals answer --samples 3 --max-requests 84
+uv run search-evals answer --samples 3 --max-requests 100 --dry-run
+uv run --env-file ../.env search-evals answer --samples 3 --max-requests 100
 uv run search-evals score-answers --samples 3
 
 # The tools of /mcp: about 1,400 to 1,700 neurons for the 60 requests, per model.
