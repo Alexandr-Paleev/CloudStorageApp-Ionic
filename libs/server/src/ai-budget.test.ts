@@ -12,6 +12,7 @@ import {
   claimAiCall,
   dailyLimit,
   secondsUntilTomorrow,
+  TOTAL_VARIABLE,
 } from './ai-budget';
 
 beforeEach(() => {
@@ -111,6 +112,26 @@ describe('dailyLimit', () => {
     vi.stubEnv('AI_INDEX_DAILY_LIMIT', value);
 
     expect(dailyLimit('index')).toEqual(AI_DAILY_LIMITS.index);
+  });
+});
+
+/* `search-evals costs` weighs these limits against the free neurons; it
+   reads them from the contract, which this holds to the code. */
+describe('the contract with the costs report', () => {
+  it('holds the daily limits and their variables', async () => {
+    const { readFileSync } = await import('node:fs');
+    const contract = JSON.parse(
+      readFileSync(new URL('./ai-budget.eval-contract.json', import.meta.url), 'utf8')
+    ) as {
+      dailyLimits: Record<string, { perAccount: number; total: number; variable: string }>;
+    };
+    const fromCode = Object.fromEntries(
+      Object.entries(AI_DAILY_LIMITS).map(([action, limit]) => [
+        action,
+        { ...limit, variable: TOTAL_VARIABLE[action as keyof typeof TOTAL_VARIABLE] },
+      ])
+    );
+    expect(contract.dailyLimits).toEqual(fromCode);
   });
 });
 

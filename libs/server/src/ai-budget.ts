@@ -32,11 +32,12 @@ export const AI_DAILY_LIMITS: Record<AiAction, DailyLimit> = {
      searchbar debounces at 300ms, so a sentence typed slowly is several. */
   embed: { perAccount: 300, total: 5000 },
   /* A question is a model reading the pieces nearest to it and writing an
-     answer (ADR 0019): on the free path some 65 of Cloudflare's 10,000 free
-     neurons a day, against the 32 and 50 per thousand tokens it lists for
-     mistral-small. A hundred leaves room for indexing and searching inside
-     the free allocation, and twenty an account lets anyone try it, a demo
-     included, without one visitor taking the day. */
+     answer (ADR 0019): on the free path some 75 to 85 of Cloudflare's 10,000
+     free neurons a day, as production's calls measured them (`search-evals
+     costs`). A hundred leaves room for searching inside the free allocation,
+     and twenty an account lets anyone try it, a demo included, without one
+     visitor taking the day. What is left for indexing has not been weighed
+     against what a file costs to index: that is not measured yet. */
   ask: { perAccount: 20, total: 100 },
 };
 
@@ -45,7 +46,7 @@ export const AI_DAILY_LIMITS: Record<AiAction, DailyLimit> = {
  * is the number that decides the bill, and 0 stops the spending at once
  * without taking the keys away.
  */
-const TOTAL_VARIABLE: Record<AiAction, string> = {
+export const TOTAL_VARIABLE: Record<AiAction, string> = {
   index: 'AI_INDEX_DAILY_LIMIT',
   embed: 'AI_EMBED_DAILY_LIMIT',
   ask: 'AI_ASK_DAILY_LIMIT',

@@ -51,6 +51,15 @@ reasoning behind the larger decisions lives in
 
 ### Fixed
 
+- **The costs report weighs the app's own daily limits.** `search-evals costs`
+  said how many calls of each kind the free 10,000 neurons a day would pay
+  for, 2,791,768 searches among them, of which the app allows 5,000. It now
+  reads the limits of `ai-budget.ts` (from a contract its test holds to the
+  code) and says, for each action and for all of them together, what runs
+  out first. On production's calls of the last 30 days: questions and
+  searches at their limits spend 7,767 neurons, 78% of the free 10,000,
+  which leaves some 2,200 for 300 indexed files a day; indexing has not been
+  measured.
 - **The answers' eval took a year from a file's name for a made-up number.**
   The message shows each piece under its file's name, so "the 2026 CV" comes
   from `…CV-2026.pdf`; the numbers rule read only the pieces. It reads the

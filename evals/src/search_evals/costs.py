@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from .backends import MissingKey
+from .contract import REPO
 
 # Workers AI, https://developers.cloudflare.com/workers-ai/platform/pricing/
 # (read 29.11.2026): 10,000 neurons a day free, then $0.011 per 1,000.
@@ -38,6 +39,13 @@ DOLLARS_PER_NEURON = 0.011 / 1_000
 # https://platform.claude.com/docs/en/about-claude/pricing (read 29.11.2026).
 CLAUDE_INPUT_PER_TOKEN = 4 / 1_000_000
 CLAUDE_OUTPUT_PER_TOKEN = 20 / 1_000_000
+
+# The app's daily limits on AI calls (libs/server/src/ai-budget.ts, held to
+# this file by its test): {"ask": {"perAccount": 20, "total": 100,
+# "variable": "AI_ASK_DAILY_LIMIT"}, ...}.
+DAILY_LIMITS: dict[str, dict] = json.loads(
+    (REPO / "libs" / "server" / "src" / "ai-budget.eval-contract.json").read_text(encoding="utf-8")
+)["dailyLimits"]
 
 PAGE = 1_000
 COLUMNS = "at,action,surface,backend,outcome,total_ms,steps,neurons,input_tokens,output_tokens"
@@ -178,6 +186,49 @@ def at_claude_prices(input_tokens: float, output_tokens: float) -> float:
     return input_tokens * CLAUDE_INPUT_PER_TOKEN + output_tokens * CLAUDE_OUTPUT_PER_TOKEN
 
 
+def neurons_per_call(calls: Iterable[Call]) -> dict[str, float]:
+    """The mean neurons of a call that ended ok, per action, every surface
+    together: the app counts its daily limit per action."""
+    by_action: dict[str, list[float]] = {}
+    for call in calls:
+        if call.outcome == "ok":
+            by_action.setdefault(call.action, []).append(call.neurons)
+    return {action: sum(values) / len(values) for action, values in by_action.items()}
+
+
+def at_the_limits(calls: Iterable[Call]) -> list[str]:
+    """What a day costs with every action at the app's limit, and which runs
+    out first: the free neurons or the app's limits. The calls a day the free
+    neurons allow, alone, said nothing of the app's own limits (2,791,768
+    searches a day, of which the app allows 5,000)."""
+    per_call = neurons_per_call(calls)
+    lines = ["At the app's daily limits (the code's; a deployment can lower or raise the total by its variable):"]
+    spent = 0.0
+    unmeasured = []
+    for action, limit in DAILY_LIMITS.items():
+        total = limit["total"]
+        if action not in per_call:
+            unmeasured.append(action)
+            lines.append(f"  {action:<6}{total:>6,} a day, {limit['perAccount']:,} an account; not measured")
+            continue
+        neurons = per_call[action]
+        spent += total * neurons
+        free = FREE_NEURONS_A_DAY / neurons if neurons else math.inf
+        first = "the app's limit runs" if total <= free else "the free neurons run"
+        lines.append(
+            f"  {action:<6}{total:>6,} a day, {limit['perAccount']:,} an account;"
+            f" {total * neurons:,.0f} neurons; alone, {first} out first"
+        )
+    share = spent / FREE_NEURONS_A_DAY
+    verdict = (
+        "the free neurons run out before the app's limits"
+        if share > 1
+        else "inside the free neurons" + (f", without {', '.join(unmeasured)}" if unmeasured else "")
+    )
+    lines.append(f"  together {spent:,.0f} neurons, {share:.0%} of the free {FREE_NEURONS_A_DAY:,}: {verdict}")
+    return lines
+
+
 def _ms(value: float | None) -> str:
     return "—" if value is None else f"{value:,.0f}"
 
@@ -208,6 +259,8 @@ def report(calls: list[Call], days: int, now: datetime) -> str:
                 f" ~${at_claude_prices(tokens_in, tokens_out):.4f} as tokens of Claude Opus 5.5"
             )
         lines.append("")
+    lines.extend(at_the_limits(calls))
+    lines.append("")
     today = spent_today(calls, now)
     lines.append(
         f"Today (UTC): {today:,.1f} neurons, {today / FREE_NEURONS_A_DAY:.1%} of the free {FREE_NEURONS_A_DAY:,}."
