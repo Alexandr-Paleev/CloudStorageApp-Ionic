@@ -1,0 +1,8 @@
+{
+  "description": "The app's daily limits on AI calls, which `search-evals costs` (evals/src/search_evals/costs.py) weighs against the free neurons. ai-budget.test.ts holds AI_DAILY_LIMITS to this file, evals/tests/test_costs.py the report.",
+  "dailyLimits": {
+    "index": { "perAccount": 100, "total": 300, "variable": "AI_INDEX_DAILY_LIMIT" },
+    "embed": { "perAccount": 300, "total": 5000, "variable": "AI_EMBED_DAILY_LIMIT" },
+    "ask": { "perAccount": 20, "total": 100, "variable": "AI_ASK_DAILY_LIMIT" }
+  }
+}

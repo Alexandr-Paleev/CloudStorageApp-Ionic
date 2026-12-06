@@ -7,7 +7,7 @@ import pytest
 
 from search_evals import costs
 from search_evals.backends import MissingKey
-from search_evals.costs import Call, at_claude_prices, groups, percentile, report, spent_today
+from search_evals.costs import DAILY_LIMITS, Call, at_claude_prices, at_the_limits, groups, percentile, report, spent_today
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 
@@ -138,3 +138,28 @@ def test_the_days_asked_for_reach_back_to_midnight_at_least(monkeypatch: pytest.
     monkeypatch.setattr(costs, "fetch_calls", lambda since, get: seen.append(since) or [])
     costs.run(0, NOW)
     assert seen == [datetime(2026, 11, 30, tzinfo=UTC)]
+
+
+def test_the_limits_are_the_apps() -> None:
+    assert DAILY_LIMITS["ask"] == {"perAccount": 20, "total": 100, "variable": "AI_ASK_DAILY_LIMIT"}
+
+
+def test_the_report_says_what_runs_out_first_at_the_apps_limits() -> None:
+    calls = [
+        Call.from_row(row(action="ask", surface="app", neurons=80)),
+        Call.from_row(row(action="ask", surface="mcp", neurons=70)),
+        Call.from_row(row(action="ask", outcome="error", neurons=0)),
+        Call.from_row(row(action="embed", neurons=0.004, steps={"embed": 170})),
+    ]
+    lines = at_the_limits(calls)
+    # 100 questions of 75 neurons: the app's 100 come before the free 133.
+    assert "  ask      100 a day, 20 an account; 7,500 neurons; alone, the app's limit runs out first" in lines
+    assert "  index    300 a day, 100 an account; not measured" in lines
+    assert lines[-1] == "  together 7,520 neurons, 75% of the free 10,000: inside the free neurons, without index"
+
+
+def test_the_free_neurons_can_run_out_first() -> None:
+    calls = [Call.from_row(row(action="ask", neurons=150)), Call.from_row(row(action="index", neurons=20))]
+    lines = at_the_limits(calls)
+    assert "  ask      100 a day, 20 an account; 15,000 neurons; alone, the free neurons run out first" in lines
+    assert lines[-1].endswith("the free neurons run out before the app's limits")
