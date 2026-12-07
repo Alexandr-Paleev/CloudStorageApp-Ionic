@@ -49,6 +49,14 @@ reasoning behind the larger decisions lives in
   dates are read as the caller, one query for the files an answer read; the
   model's message is unchanged, so the eval's answers stand.
 
+- **Why the model is not told which files are alike.** The answers' eval
+  records four wordings of a note that told the model which of the files it
+  read are versions of one document (`evals/README.md`, "Telling the model
+  which files are alike"). Each fixed "where do I work now, according to my
+  CV?", and each also either made a question that was right go wrong, or
+  made the model name the files and stop citing the excerpts the Ask page
+  links to. The app sends the message it sent before.
+
 ### Fixed
 
 - **The costs report weighs the app's own daily limits.** `search-evals costs`
