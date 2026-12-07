@@ -315,7 +315,7 @@ gets three tools, and each of them only reads:
 | Tool | What it does |
 | --- | --- |
 | `search_files` | finds files by meaning, as the dashboard's search does |
-| `ask_files` | answers a question from what the files say, with the pieces it read as its sources |
+| `ask_files` | answers a question from what the files say, with the pieces it read as its sources, when each file was added, and the files alike the ones it cites |
 | `list_files` | lists the files, newest first, and only one folder's if asked |
 
 **Claude Code** (checked against production on 2026-11-27):
@@ -890,15 +890,25 @@ table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 381.2 kB | 385 kB |
+| First load (JS + CSS) | 381.6 kB | 385 kB |
 | Largest chunk (Ionic) | 180.9 kB | 185 kB |
-| All assets, route chunks included | 485.0 kB | 490 kB |
+| All assets, route chunks included | 485.8 kB | 490 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.18.0, as CI measured them. Its first load is
+Those are the figures of 4.21.0. Its first load is 0.4 kB over 4.20.0's and
+all assets 0.8 kB more. The packages that changed between the two are terser
+and tar (#336), and 4.20.0's code built with 4.21.0's packages gives the same
+first load and 0.4 kB less of all assets: the first load's 0.4 kB and half of
+the rest came with those packages, and the other 0.4 kB is the page to ask
+from, which now says when each source's file was added and names the files
+alike the ones an answer cites. The release of 4.20.0 changed the table
+without a word here: over 4.18.0's, 2.2 kB more first load, 1.7 kB more Ionic
+chunk and 2.3 kB more of all assets, across 4.19.0 and 4.20.0, whose updates
+include Ionic 9.0.13, supabase-js 2.119.2 and TanStack Query 5.108; how much
+each moved was not measured. 4.18.0's first load is
 0.3 kB over 4.17.1's and all assets 3.8 kB more: the page that lets an
 assistant in and the assistants on the account page, loaded when first
 opened, for which the budget for all assets went from 480 to 490. 4.17.1's
