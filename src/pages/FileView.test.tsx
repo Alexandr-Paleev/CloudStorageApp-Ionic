@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import FileView from './FileView';
-import { renderWithProviders } from '../test/utils';
+import { renderWithProviders, withQueryClient } from '../test/utils';
 import { whereHotjarWouldRead } from '../test/hotjar';
 import { whereSentryWouldRead } from '../test/sentry';
 import { overlay, overlays, press } from '../test/overlays';
@@ -116,12 +116,20 @@ const FILE = {
   created_at: '2026-09-01T00:00:00Z',
 };
 
+/* A search by meaning the dashboard ran, kept for a minute (useFileListing).
+   The client keeps what nothing watches, so the test can read it back. */
+const SEARCH = ['smart-search', 'user-1', 'report'];
+
 function show() {
-  return renderWithProviders(
+  const { queryClient } = withQueryClient();
+  queryClient.setQueryData(SEARCH, { files: [FILE], folders: [] });
+  renderWithProviders(
     <Routes>
       <Route path="/" element={<FileView />} />
-    </Routes>
+    </Routes>,
+    { queryClient }
   );
+  return { searchIsStale: () => queryClient.getQueryState(SEARCH)?.isInvalidated };
 }
 
 function ionButtonByLabel(label: string): HTMLElement {
@@ -329,6 +337,19 @@ describe('FileView', () => {
       expect(runOrQueue).not.toHaveBeenCalled();
       expect(renameFile).not.toHaveBeenCalled();
     });
+
+    /* Renamed here, a file kept its old name in a search by meaning for a minute. */
+    it('makes a search by meaning ask again', async () => {
+      const { searchIsStale } = show();
+      await screen.findByText('report.pdf');
+
+      fireEvent.click(ionButtonByText('Rename'));
+      await waitFor(() => expect(openModal()).toBeTruthy());
+      fireEvent.click(modalButton('Save Changes'));
+
+      await waitFor(() => expect(renameFile).toHaveBeenCalled());
+      await waitFor(() => expect(searchIsStale()).toBe(true));
+    });
   });
 
   describe('deleting', () => {
@@ -343,6 +364,20 @@ describe('FileView', () => {
       expect(runOrQueue).not.toHaveBeenCalled();
     });
 
+    /* A search by meaning keeps its answer for a minute, and a file deleted
+       here stayed in it for that long, leading nowhere. */
+    it('makes a search by meaning ask again', async () => {
+      const { searchIsStale } = show();
+      await screen.findByText('report.pdf');
+
+      fireEvent.click(ionButtonByText('Delete'));
+      await waitFor(() => expect(openModal()).toBeTruthy());
+      fireEvent.click(modalButton('Delete'));
+
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard'));
+      expect(searchIsStale()).toBe(true);
+    });
+
     /* A Drive token lasts an hour. Past it this page said "Failed to delete",
        and the file could not be deleted from anywhere but the upload page,
        once Drive was connected there again. */
@@ -352,13 +387,14 @@ describe('FileView', () => {
       async function deleteIt() {
         getFileMetadata.mockResolvedValue(IN_DRIVE);
         deleteFile.mockRejectedValueOnce(new GoogleDriveAuthError('Google Drive is not connected'));
-        show();
+        const shown = show();
         await screen.findByText('notes.txt');
 
         fireEvent.click(ionButtonByText('Delete'));
         await waitFor(() => expect(openModal()).toBeTruthy());
         fireEvent.click(modalButton('Delete'));
         await waitFor(() => expect(driveDialog().isOpen).toBe(true));
+        return shown;
       }
 
       const IN_DRIVE = {
@@ -387,13 +423,14 @@ describe('FileView', () => {
       });
 
       it('takes it off the list and leaves it in Drive, then goes back to the files', async () => {
-        await deleteIt();
+        const { searchIsStale } = await deleteIt();
 
         press(driveDialog(), 'Remove from list');
 
         await waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard'));
         expect(forgetFile).toHaveBeenCalledWith('file-1', 'user-1');
         expect(deleteFile).toHaveBeenCalledTimes(1);
+        expect(searchIsStale()).toBe(true);
       });
 
       it('says why when Drive was not connected after all, and stays', async () => {

@@ -14,6 +14,8 @@ import {
   IonToolbar,
 } from '@ionic/react';
 import { send, stopCircleOutline } from 'ionicons/icons';
+import { isDemoEmail } from '@cloud-storage/core/demo-address';
+import { useAuth } from '../contexts/AuthContext';
 import aiService, { type AnswerSource, type SimilarFile } from '../services/ai.service';
 import { HttpError } from '../utils/http.utils';
 import { citedNumbers } from '../utils/citations';
@@ -22,6 +24,15 @@ import './Ask.css';
 
 /** The longest question the route takes (`MAX_QUESTION_CHARS` on the server). */
 const MAX_QUESTION = 500;
+
+/* What a demo account can ask with one tap. The answer to each is in one of
+   the demo's files (public/demo), written in another language than the
+   question: a Russian lease, a Spanish bill, an English itinerary. */
+const DEMO_QUESTIONS = [
+  'When does my lease end?',
+  'How much was the March electricity bill?',
+  '¿A qué hora sale mi vuelo a Lisboa?',
+] as const;
 
 interface Turn {
   question: string;
@@ -168,6 +179,7 @@ const SimilarFiles: React.FC<{
  */
 const Ask: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [question, setQuestion] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const running = useRef<AbortController | null>(null);
@@ -186,8 +198,8 @@ const Ask: React.FC = () => {
   const update = (change: (turn: Turn) => Turn) =>
     setTurns((all) => [...all.slice(0, -1), change(all[all.length - 1]!)]);
 
-  const ask = async () => {
-    const text = question.trim();
+  const ask = async (asked: string = question) => {
+    const text = asked.trim();
     if (!text || busy) return;
     setQuestion('');
     setTurns((all) => [
@@ -259,6 +271,20 @@ const Ask: React.FC = () => {
                   from. Free, within a daily limit.
                 </p>
               </IonText>
+              {isDemoEmail(user?.email) && (
+                <div className="ask-examples" role="group" aria-label="Questions to try">
+                  {DEMO_QUESTIONS.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      className="ask-example"
+                      onClick={() => void ask(example)}
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

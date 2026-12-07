@@ -9,9 +9,13 @@ import { whereSentryWouldRead } from '../test/sentry';
 import { HttpError } from '../utils/http.utils';
 import type { AnswerEvent } from '../services/ai.service';
 
-const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
+const { ask, auth } = vi.hoisted(() => ({
+  ask: vi.fn(),
+  auth: { user: { id: 'user-1', email: 'person@example.com' } },
+}));
 
 vi.mock('../services/ai.service', () => ({ default: { ask } }));
+vi.mock('../contexts/AuthContext', () => ({ useAuth: () => auth }));
 
 const SOURCES = [
   {
@@ -57,6 +61,7 @@ function askAloud(question: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.user = { id: 'user-1', email: 'person@example.com' };
   ask.mockImplementation(
     answering(
       { type: 'sources', model: 'm', sources: SOURCES },
@@ -317,6 +322,39 @@ describe('Ask', () => {
 
     await act(() => Promise.resolve());
     expect(ask).not.toHaveBeenCalled();
+  });
+
+  /* A demo account's files come indexed: a visitor can see an answer cross
+     languages and cite its file with one tap, before typing anything. */
+  it('offers a demo account questions to tap, and asks the one tapped', async () => {
+    auth.user = { id: 'user-2', email: 'demo-1763640000000-abc123@example.com' };
+    show();
+
+    const examples = within(screen.getByRole('group', { name: 'Questions to try' })).getAllByRole(
+      'button'
+    );
+    expect(examples.map((b) => b.textContent)).toEqual([
+      'When does my lease end?',
+      'How much was the March electricity bill?',
+      '¿A qué hora sale mi vuelo a Lisboa?',
+    ]);
+
+    fireEvent.click(examples[0]!);
+
+    await waitFor(() =>
+      expect(ask).toHaveBeenCalledWith(
+        'When does my lease end?',
+        expect.any(Function),
+        expect.anything()
+      )
+    );
+    expect(await screen.findByText(/Your lease ends on 31 January 2027/)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Questions to try' })).not.toBeInTheDocument();
+  });
+
+  it('offers no ready questions to an account that is not a demo', () => {
+    show();
+    expect(screen.queryByRole('group', { name: 'Questions to try' })).not.toBeInTheDocument();
   });
 
   it('asks nothing for an empty question', async () => {

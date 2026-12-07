@@ -144,6 +144,11 @@ const FileView: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
       queryClient.invalidateQueries({ queryKey: ['storageSize', user?.id] });
+      /* A search by meaning keeps its answer for a minute (useFileListing),
+         and a file deleted here stayed in it for that long, leading nowhere;
+         renamed, it kept its old name there. The dashboard's deletions ask it
+         again too (useStorageMutations). */
+      queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
       navigate('/dashboard');
     },
   });
@@ -165,6 +170,7 @@ const FileView: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
       navigate('/dashboard');
     },
   });
@@ -208,6 +214,7 @@ const FileView: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['file', fileId, user?.id] });
       queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
+      queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
       setShowRenameModal(false);
     },
   });

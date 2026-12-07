@@ -41,11 +41,14 @@ CLAUDE_INPUT_PER_TOKEN = 4 / 1_000_000
 CLAUDE_OUTPUT_PER_TOKEN = 20 / 1_000_000
 
 # The app's daily limits on AI calls (libs/server/src/ai-budget.ts, held to
-# this file by its test): {"ask": {"perAccount": 20, "total": 100,
-# "variable": "AI_ASK_DAILY_LIMIT"}, ...}.
-DAILY_LIMITS: dict[str, dict] = json.loads(
+# this file by its test): {"ask": {"perAccount": 20, "total": 80,
+# "variable": "AI_ASK_DAILY_LIMIT"}, ...}; and the most one call of each was
+# measured to cost on the free path, in neurons: {"index": 118, ...}.
+_BUDGET = json.loads(
     (REPO / "libs" / "server" / "src" / "ai-budget.eval-contract.json").read_text(encoding="utf-8")
-)["dailyLimits"]
+)
+DAILY_LIMITS: dict[str, dict] = _BUDGET["dailyLimits"]
+MOST_NEURONS_PER_CALL: dict[str, float] = _BUDGET["mostNeuronsPerCall"]
 
 PAGE = 1_000
 COLUMNS = "at,action,surface,backend,outcome,total_ms,steps,neurons,input_tokens,output_tokens"

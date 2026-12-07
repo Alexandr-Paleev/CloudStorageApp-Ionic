@@ -47,5 +47,5 @@ export const BILLING_IS_A_DEMONSTRATION = true;
 export const SITE_NAME = 'Cloud Storage';
 
 export const SITE_DESCRIPTION =
-  'Open-source cloud storage that runs in a browser and installs as an app: folders, ' +
-  'previews, and share links that expire and can be taken back. Try it without signing up.';
+  'Open-source cloud storage that answers questions about your files and cites the pieces it ' +
+  'read. Search by meaning, links you can take back, no sign-up to try.';

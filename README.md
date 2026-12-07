@@ -556,8 +556,8 @@ DROPBOX_APP_KEY=your_dropbox_app_key
      `migrations/017_bound_ai_spend.sql` before adding the keys: every paid call
      claims a unit of a daily budget there, and a deployment without the table
      refuses them. `AI_INDEX_DAILY_LIMIT`, `AI_EMBED_DAILY_LIMIT` and
-     `AI_ASK_DAILY_LIMIT` (optional) set the deployment's daily limits, 300
-     descriptions, 5,000 searches and 100 questions by default; `0` stops the
+     `AI_ASK_DAILY_LIMIT` (optional) set the deployment's daily limits, 15
+     descriptions, 5,000 searches and 80 questions by default; `0` stops the
      spending without removing the keys. Apply
      `migrations/023_count_questions.sql` before the deployment that answers
      questions
@@ -1224,13 +1224,14 @@ only ever read server-side.
   and by the database.
 - Cancelling Pro drops the limit back to 500 MB. Files already stored stay
   readable; only new uploads are refused until the account is back under quota.
-- **Search by meaning**: an account indexes up to 100 files and runs up to 300
-  searches a day (UTC); the deployment as a whole, 300 and 5,000, set by
+- **Search by meaning**: an account indexes up to 15 files and runs up to 300
+  searches a day (UTC); the deployment as a whole, 15 and 5,000, set by
   `AI_INDEX_DAILY_LIMIT` and `AI_EMBED_DAILY_LIMIT`. A file is described once
   per embedding model. Demo accounts can search but are never indexed.
-- **Questions to one's files**: 20 an account a day and 100 for the
+- **Questions to one's files**: 20 an account a day and 80 for the
   deployment (`AI_ASK_DAILY_LIMIT`), every account alike, demo accounts
-  included; the free path answers inside Cloudflare's free allocation.
+  included. At the most each call was measured to cost, every limit together
+  fits inside Cloudflare's free 10,000 neurons a day, with room for the evals.
 
 ### Cloudinary (Free Plan)
 

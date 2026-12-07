@@ -89,8 +89,8 @@ import {
  *                        where an assistant signs in for /mcp (RFC 9728), as
  *                        action `resource`
  *
- * One file for both, because Vercel makes a function out of every file under
- * api/ and the Hobby plan allows twelve — this is the twelfth. See
+ * One file for all of them, because Vercel makes a function out of every file
+ * under api/ and the Hobby plan allows twelve — this is the twelfth. See
  * docs/decisions/0008-two-actions-one-function.md.
  *
  * What is *not* here is the dashboard's search itself. The vector comes back

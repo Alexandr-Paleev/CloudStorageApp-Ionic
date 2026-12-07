@@ -176,10 +176,14 @@ async function ogImage() {
     .toBuffer();
 
   /* Scaled, not cropped: a cropped screenshot loses the storage meter, which is
-     the one element that says what the app does. 1280x900 -> 470x330. */
+     the one element that says what the app does. Its height is read from the
+     file: a re-shot taller than the 1280x900 this was written for lost the
+     meter's top. */
+  const shotPath = join(__dirname, '../docs/screenshots/dashboard.png');
+  const { width, height } = await sharp(shotPath).metadata();
   const shotWidth = 470;
-  const shotHeight = Math.round((900 / 1280) * shotWidth);
-  const shot = await sharp(join(__dirname, '../docs/screenshots/dashboard.png'))
+  const shotHeight = Math.round((height / width) * shotWidth);
+  const shot = await sharp(shotPath)
     .resize({ width: shotWidth })
     .composite([
       {
@@ -204,11 +208,11 @@ async function ogImage() {
          .m { font-family: Helvetica, Arial, sans-serif; fill: #a5b4fc; }
        </style>
        <text class="t" x="72" y="248" font-size="52" font-weight="bold">Cloud Storage App</text>
-       <text class="s" x="72" y="300" font-size="24">Multi-provider file storage and billing</text>
-       <text class="s" x="72" y="334" font-size="24">Share links, quotas, five backends</text>
+       <text class="s" x="72" y="300" font-size="24">Ask your files, and check the answers</text>
+       <text class="s" x="72" y="334" font-size="24">Cited answers, search by meaning, MCP</text>
        <rect x="72" y="378" width="120" height="4" rx="2" fill="#8b5cf6"/>
-       <text class="m" x="72" y="432" font-size="19">Ionic React  .  TypeScript  .  Supabase  .  Stripe</text>
-       <text class="m" x="72" y="464" font-size="19">Cloudinary  .  Cloudflare R2  .  Google Drive</text>
+       <text class="m" x="72" y="432" font-size="19">Ionic React  .  TypeScript  .  Supabase  .  pgvector</text>
+       <text class="m" x="72" y="464" font-size="19">Workers AI  .  MCP  .  Python evals  .  Stripe</text>
      </svg>`
   );
 

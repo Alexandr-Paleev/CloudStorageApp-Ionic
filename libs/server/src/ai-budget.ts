@@ -25,20 +25,25 @@ export interface DailyLimit {
 
 export const AI_DAILY_LIMITS: Record<AiAction, DailyLimit> = {
   /* Describing a file is the call that costs: a picture or a document read by
-     a model. A hundred a day lets one person index a folder of photographs;
-     three hundred is the most the deployment pays for in a day, whoever asks. */
-  index: { perAccount: 100, total: 300 },
+     a model, and every piece of its text embedded. On the free path one file
+     cost at most 118 of Cloudflare's 10,000 free neurons a day: a text long
+     enough for the 200 pieces a file keeps; a phone screenshot 52, a page of
+     text 10 to 15 (measured 07.12.2026 with this code, the demo's files and
+     two made to be the worst). Three hundred a day could spend 35,400, three
+     and a half free days. Fifteen is what the day has room for beside the
+     questions, and one account may take all of them. */
+  index: { perAccount: 15, total: 15 },
   /* A search is one line of text embedded, a fraction of a description. The
      searchbar debounces at 300ms, so a sentence typed slowly is several. */
   embed: { perAccount: 300, total: 5000 },
   /* A question is a model reading the pieces nearest to it and writing an
      answer (ADR 0019): on the free path some 75 to 85 of Cloudflare's 10,000
      free neurons a day, as production's calls measured them (`search-evals
-     costs`). A hundred leaves room for searching inside the free allocation,
-     and twenty an account lets anyone try it, a demo included, without one
-     visitor taking the day. What is left for indexing has not been weighed
-     against what a file costs to index: that is not measured yet. */
-  ask: { perAccount: 20, total: 100 },
+     costs`). Eighty, and twenty an account, let anyone try it, a demo
+     included, without one visitor taking the day. Every limit here at the
+     most its call was measured to cost comes to 8,620 neurons, and the evals
+     spend from the rest of the same day (evals/tests/test_costs.py). */
+  ask: { perAccount: 20, total: 80 },
 };
 
 /**
