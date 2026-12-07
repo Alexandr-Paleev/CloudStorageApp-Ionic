@@ -18,6 +18,12 @@ reasoning behind the larger decisions lives in
   whether case matters. It is the copy under `@typescript-eslint`'s parser,
   a tool of development; nothing of it reaches the app's bundle or the
   functions.
+- `glob` 13.0.6 → 14.0.8 under `rimraf` 6.1.4, in the lockfile only, for
+  GHSA-c6wh-w8c3-cv3g (moderate): an absolute `ignore` pattern was dropped
+  when the root's path holds braces. `rimraf` is what `@capacitor/cli` uses.
+  The other copy, `glob` 11.1.0 under `workbox-build`, which builds the
+  service worker, stays: no `workbox-build` asks for `glob` 14 yet, and no
+  path it builds in here holds a brace. Both are tools of development.
 
 ## [4.21.0] — 2026-12-07
 
