@@ -74,7 +74,10 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: `npm run dev -- --port ${R2_PORT}`,
+      /* Since 8.4 Vite refuses a second dev server for one project unless told
+         it is meant (vitejs/vite#23624). Playwright starts the servers in
+         order, so this one is the second. */
+      command: `npm run dev -- --port ${R2_PORT} --bypass-lock`,
       url: r2BaseURL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
