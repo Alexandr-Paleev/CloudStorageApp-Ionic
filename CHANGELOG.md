@@ -10,6 +10,15 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Security
+
+- `minimatch` 11.0.9 → 11.0.10, in the lockfile only, for GHSA-3924-r96c-gp9w
+  (low): a `__proto__` key in the options of one call could poison its shared
+  cache of matchers and change, for every later call with the same pattern,
+  whether case matters. It is the copy under `@typescript-eslint`'s parser,
+  a tool of development; nothing of it reaches the app's bundle or the
+  functions.
+
 ## [4.21.0] — 2026-12-07
 
 ### Added
