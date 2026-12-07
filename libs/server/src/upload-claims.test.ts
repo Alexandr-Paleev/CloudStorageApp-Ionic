@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const { rpc, report } = vi.hoisted(() => ({ rpc: vi.fn(), report: vi.fn() }));
@@ -197,5 +198,19 @@ describe('openUploadsFor', () => {
     expect(openUploadsFor(true)).toBe(DEMO_OPEN_UPLOADS);
     expect(openUploadsFor(false)).toBe(OPEN_UPLOADS);
     expect(DEMO_OPEN_UPLOADS).toBeLessThan(OPEN_UPLOADS);
+  });
+});
+
+describe('the claims in the database', () => {
+  const sql = readFileSync(
+    new URL('../../../migrations/031_erase_claims_and_revoke_weighing.sql', import.meta.url),
+    'utf8'
+  );
+
+  /* 027 named the account by a bare id, and a claim still open when the
+     account was deleted stayed for good: nothing else settles it. */
+  it('go with their account, whoever deletes it (031)', () => {
+    expect(sql).toContain('FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE CASCADE;');
+    expect(sql).toMatch(/DELETE FROM public\.upload_claims[\s\S]*ADD CONSTRAINT/);
   });
 });

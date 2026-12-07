@@ -63,6 +63,16 @@ describe('the rows only a server writes', () => {
   });
 });
 
+describe('the trigger that weighs a stored file (020, 031)', () => {
+  /* 020 revoked EXECUTE from PUBLIC only, and the project's default
+     privileges grant it to these roles by name (AGENTS.md). */
+  it('is executable by neither role a browser runs as', () => {
+    expect(migration('031_erase_claims_and_revoke_weighing.sql')).toContain(
+      'REVOKE EXECUTE ON FUNCTION public.weigh_stored_file() FROM anon, authenticated;'
+    );
+  });
+});
+
 describe('the nightly reconciliation (021)', () => {
   const night = migration('021_reconcile_hosted_storage.sql');
   const quotaFunction = (sql: string) =>

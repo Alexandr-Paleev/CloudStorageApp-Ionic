@@ -53,6 +53,14 @@ reasoning behind the larger decisions lives in
   there stayed in the results for that long, leading nowhere, and a renamed
   one kept its old name.
 
+- **An upload's claim is erased with its account.** `upload_claims` (027)
+  named the account by a bare id, and nothing deleted its rows with it: a
+  claim still open when the account went, which nothing else settles,
+  stayed for good with the account's id. Migration 031 gives the column a
+  key to `auth.users` that deletes them with the account, whoever deletes it
+  (the app, the demo's sweep or the dashboard), and first deletes any claim
+  already left without one; on 07.12 there were none.
+
 ### Security
 
 - `minimatch` 11.0.9 → 11.0.10, in the lockfile only, for GHSA-3924-r96c-gp9w
@@ -67,6 +75,14 @@ reasoning behind the larger decisions lives in
   The other copy, `glob` 11.1.0 under `workbox-build`, which builds the
   service worker, stays: no `workbox-build` asks for `glob` 14 yet, and no
   path it builds in here holds a brace. Both are tools of development.
+
+- **The trigger that weighs a stored file is executable by neither `anon`
+  nor `authenticated`.** 020 revoked EXECUTE from `PUBLIC` only, which leaves
+  what the project's default privileges grant those roles by name. Nothing
+  could call it, since it is a trigger function, so no request could do more
+  than before; 031 makes the grants say what 020 meant. Checked inside a
+  transaction that rolled back: with both revoked, a browser's insert of a
+  stored file is still weighed.
 
 ## [4.21.0] — 2026-12-07
 
