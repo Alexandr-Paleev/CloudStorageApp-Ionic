@@ -475,6 +475,61 @@ CV's piece was not even among the eight read. Seventeen files with two such
 pairs are a small sample: how often the line names a file that is not a
 version of anything is measured on real accounts, not here.
 
+**Telling the model which files are alike** (2026-12-05 to 07): not kept.
+The page names the other version; the answer still did not. So the message
+to the model said it too, after the excerpts and only when two files among
+them are alike: "These files are alike and may be versions of one document:
+Marta-Ruiz-CV-2026.pdf (added 2026-10-04), Marta-Ruiz-CV-2022.pdf (added
+2026-02-10). Where they say different things, give what each says with its
+file's name." That changed the message of 29 of the 95 questions, and each
+was asked three times again, four wordings in all. Of the 29, 23 were right
+in all three samples before. The evidence column is that of all 246 answers,
+0.948 before:
+
+| | right in all three, of 29 | fixed | worse | evidence |
+| --- | ---: | --- | --- | ---: |
+| before | 23 | | | 0.948 |
+| 1. the note as above | 22 | a11, c12 | c16 | 0.907 |
+| 2. "…; leave out a file that says nothing about the question" | 26 | a11, c02, c12 | | 0.864 |
+| 3. 2, and "cite its excerpts as always" | 24 | a11, c12 | c16 | 0.957 |
+| 4. 2, with each file's excerpts: "(added 2026-10-04; excerpts [1], [2], [4])" | 25 | a11, c02, c12 | c16 | 0.915 |
+
+- **It fixes what it was for.** "Where do I work now, according to my CV?"
+  (c12), wrong in all three before, now says what each CV says, in all twelve
+  answers of the four wordings: "According to Marta-Ruiz-CV-2022.pdf, you
+  work at Corvid Health as a Senior Backend Engineer [7]. According to
+  Marta-Ruiz-CV-2026.pdf, you work at Lumen Freight as a Staff Backend
+  Engineer [8]."
+- **The second wording met the target and broke the citations.** Told to name
+  the files, the model named them and stopped citing: "В файле
+  Marta-Ruiz-CV-2026.pdf написано, что у вашего open-source проекта около 600
+  звёзд на GitHub." Right, and with no [n], which is how the Ask page ties an
+  answer to its sources. The target had said nothing of citations. Asked to
+  cite as always, the model cited, and the certificates question went wrong
+  again. Before the fourth and last wording, the evidence was added to the
+  conditions, at 0.948 at least, written down before it ran. Given each
+  file's excerpt numbers, it still answered about the stars without a
+  number, in all three samples.
+- **The certificates (c16) borrow the refusal.** Asked which certificates the
+  CVs list, the model gives both from the 2026 CV and adds
+  "Marta-Ruiz-CV-2022.pdf: Your files don't say." The 2022 CV lists none, so
+  of that file it is true; but it is the instruction's sentence for a
+  question the files do not answer, "your files", beside two certificates
+  from one of them, and the eval counts it as a refusal. Read as a right
+  answer, it would let the third wording meet the target and keep the
+  evidence. The
+  grading was not changed after the results to let it: that is what writing
+  the target first is for, and the third wording also refused the years of
+  experience (c02) in all three samples.
+- **The wording moves single questions more than the target can see.** The
+  years of experience (c02) were right in 2, 3, 0 and 3 of three samples under
+  the four wordings. Picking the wording by these numbers would fit it to
+  the noise of three samples.
+
+So the app sends the message it sent before. What it tried and why it is not
+kept are here; whether a larger model follows the note and keeps citing is
+measured with the answers of Claude, not assumed.
+
 ## Choosing a tool
 
 An assistant reaches the files through `/mcp` ([decision 0020](../docs/decisions/0020-agents-read-the-files-through-mcp.md)),
