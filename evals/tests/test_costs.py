@@ -7,7 +7,18 @@ import pytest
 
 from search_evals import costs
 from search_evals.backends import MissingKey
-from search_evals.costs import DAILY_LIMITS, Call, at_claude_prices, at_the_limits, groups, percentile, report, spent_today
+from search_evals.costs import (
+    DAILY_LIMITS,
+    FREE_NEURONS_A_DAY,
+    MOST_NEURONS_PER_CALL,
+    Call,
+    at_claude_prices,
+    at_the_limits,
+    groups,
+    percentile,
+    report,
+    spent_today,
+)
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 
@@ -141,7 +152,16 @@ def test_the_days_asked_for_reach_back_to_midnight_at_least(monkeypatch: pytest.
 
 
 def test_the_limits_are_the_apps() -> None:
-    assert DAILY_LIMITS["ask"] == {"perAccount": 20, "total": 100, "variable": "AI_ASK_DAILY_LIMIT"}
+    assert DAILY_LIMITS["ask"] == {"perAccount": 20, "total": 80, "variable": "AI_ASK_DAILY_LIMIT"}
+
+
+def test_the_limits_fit_the_free_day_with_room_for_the_evals() -> None:
+    """Every call the app allows in a day, each at the most one was measured to
+    cost on the free path, inside Workers AI's free neurons, with a thousand
+    left for the evals, which spend from the same day. With 300 descriptions
+    a day the limits allowed some 44,000: more than four free days."""
+    day = sum(limit["total"] * MOST_NEURONS_PER_CALL[action] for action, limit in DAILY_LIMITS.items())
+    assert day <= FREE_NEURONS_A_DAY - 1_000
 
 
 def test_the_report_says_what_runs_out_first_at_the_apps_limits() -> None:
@@ -152,14 +172,14 @@ def test_the_report_says_what_runs_out_first_at_the_apps_limits() -> None:
         Call.from_row(row(action="embed", neurons=0.004, steps={"embed": 170})),
     ]
     lines = at_the_limits(calls)
-    # 100 questions of 75 neurons: the app's 100 come before the free 133.
-    assert "  ask      100 a day, 20 an account; 7,500 neurons; alone, the app's limit runs out first" in lines
-    assert "  index    300 a day, 100 an account; not measured" in lines
-    assert lines[-1] == "  together 7,520 neurons, 75% of the free 10,000: inside the free neurons, without index"
+    # 80 questions of 75 neurons: the app's 80 come before the free 133.
+    assert "  ask       80 a day, 20 an account; 6,000 neurons; alone, the app's limit runs out first" in lines
+    assert "  index     15 a day, 15 an account; not measured" in lines
+    assert lines[-1] == "  together 6,020 neurons, 60% of the free 10,000: inside the free neurons, without index"
 
 
 def test_the_free_neurons_can_run_out_first() -> None:
     calls = [Call.from_row(row(action="ask", neurons=150)), Call.from_row(row(action="index", neurons=20))]
     lines = at_the_limits(calls)
-    assert "  ask      100 a day, 20 an account; 15,000 neurons; alone, the free neurons run out first" in lines
+    assert "  ask       80 a day, 20 an account; 12,000 neurons; alone, the free neurons run out first" in lines
     assert lines[-1].endswith("the free neurons run out before the app's limits")

@@ -10,6 +10,49 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **A demo account is told its files can be asked, and what to ask.** Its files
+  come indexed, and the only way to the questions was an icon in the
+  dashboard's header with no word beside it. The dashboard now invites a demo
+  visitor to ask them, and the Ask page offers three questions to tap, each
+  answered in a demo file written in another language than the question: a
+  Russian lease, a Spanish bill, an English itinerary.
+
+### Changed
+
+- **The site and the app say what the AI does where people first see them.**
+  The site's home page, the descriptions that search engines and link
+  previews show for the site and the app, and the picture a shared link to
+  either shows spoke only of folders, previews, share links and billing. They
+  now lead with questions answered from one's own files with the pieces cited,
+  search by meaning, and an assistant that reads the files through MCP; the
+  home page links the evals. The picture is drawn by
+  `npm run generate:demo-assets`, which now scales the dashboard's screenshot
+  in its own proportions: drawn from the taller screenshot of 4.0.0, it had
+  lost the top of the storage meter.
+
+### Fixed
+
+- **The daily limits on AI calls fit inside the free day they were set for.**
+  Describing a file was allowed 300 times a day and had never been weighed.
+  Measured with the deployment's own code (07.12.2026), one file costs up to
+  118 of Workers AI's 10,000 free neurons a day: a text long enough for the
+  200 pieces a file keeps (a page of text 10 to 15, a phone screenshot 52).
+  The limits allowed some 44,000 neurons a day, more than four free days,
+  and past the free ones every AI call of the day is billed or refused. A
+  deployment now describes 15 files a day, an account all of them, and
+  answers 80 questions, 20 an account: 8,620 neurons at the most each call
+  was measured to cost, the rest left for the evals, which spend from the
+  same day. `evals/tests/test_costs.py` holds the limits to it. A deployment
+  that pays for its own keys raises them with `AI_INDEX_DAILY_LIMIT` and
+  `AI_ASK_DAILY_LIMIT`.
+- **A file deleted, renamed or taken off the list on its own page no longer
+  lingers in a search by meaning.** The search keeps its answer for a minute,
+  and the file page, unlike the dashboard, did not tell it: a file deleted
+  there stayed in the results for that long, leading nowhere, and a renamed
+  one kept its old name.
+
 ### Security
 
 - `minimatch` 11.0.9 → 11.0.10, in the lockfile only, for GHSA-3924-r96c-gp9w

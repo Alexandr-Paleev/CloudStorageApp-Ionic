@@ -412,6 +412,12 @@ body.dark .section-title {
   margin: 4px 0 12px;
 }
 
+/* The text wraps, the button does not: squeezed by a sentence on a phone,
+   "Try it" broke into two lines. */
+.smart-index-row ion-button {
+  flex-shrink: 0;
+}
+
 .smart-unreadable {
   font-size: 14px;
   color: var(--ion-color-medium);

@@ -16,6 +16,19 @@ const FREE_STORAGE = formatStorage(TIER_LIMITS.free.storage_limit);
 
 const FEATURES = [
   {
+    title: 'Questions, answered from your files',
+    body:
+      'Ask what a lease, a bill or a contract says, in English, Spanish or Russian. The answer ' +
+      'cites the pieces of your files it was read from, and names the files that look like ' +
+      'other versions of the same document, with the date each was added.',
+  },
+  {
+    title: 'Your assistant can read them too',
+    body:
+      'Connect Claude, or another MCP client, and it can list, search and ask your files, and ' +
+      'nothing else: an assistant only reads, and you take its access back on the account page.',
+  },
+  {
     title: 'Folders, previews, and several files at once',
     body:
       'Drop a handful of files on the page and they upload one after another, each with ' +
@@ -46,11 +59,11 @@ export default function HomePage() {
   return (
     <>
       <section className={styles.hero}>
-        <h1>Your files, and links to them you can take back.</h1>
+        <h1>Ask your files, and check the answers.</h1>
         <p className={styles.lead}>
-          Cloud Storage keeps files in folders, shows a PDF or an image without downloading it, and
-          shares one by a link that expires or stops working when you say so. It runs in a browser
-          and installs from there as an app.
+          Cloud Storage answers questions about your files, and its answers cite the pieces they
+          were read from. It also searches them by meaning, shares one by a link that expires or
+          stops working when you say so, and runs in a browser or installs from there as an app.
         </p>
         <div className={styles.actions}>
           <a className={styles.primary} href={`${APP_ORIGIN}/login`}>
@@ -62,7 +75,7 @@ export default function HomePage() {
         </div>
         <p className={styles.note}>
           Just looking? The login page opens a demo account with no sign-up. It is a real account,
-          seeded with a few files and deleted after 24 hours.
+          seeded with a few files you can ask questions of, and deleted after 24 hours.
         </p>
       </section>
 
@@ -89,7 +102,13 @@ export default function HomePage() {
           cost.
         </p>
         <p className={styles.prose}>
+          How well the search and the answers work is measured, and the figures are public: evals in
+          Python grade them on made-up files in English, Spanish and Russian.
+        </p>
+        <p className={styles.prose}>
           <a href={`${REPOSITORY_URL}/tree/main/docs/decisions`}>Read the decisions</a>
+          {' · '}
+          <a href={`${REPOSITORY_URL}/tree/main/evals`}>Read the evals</a>
         </p>
       </section>
     </>

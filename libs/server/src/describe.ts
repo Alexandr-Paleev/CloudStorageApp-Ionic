@@ -14,8 +14,7 @@ import {
 /**
  * One sentence about a file, and a handful of words.
  *
- * This is the only place in the project that asks a model for anything, and
- * what it asks for is deliberately small. The sentence is shown under a search
+ * What it asks a model for is deliberately small. The sentence is shown under a search
  * result and embedded as text; the tags widen the same vector with the words a
  * person would actually type. Nothing here decides anything — the output is
  * data that lands in one row of the caller's own account.

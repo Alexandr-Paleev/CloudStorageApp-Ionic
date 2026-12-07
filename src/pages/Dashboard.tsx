@@ -169,6 +169,28 @@ const Dashboard: React.FC = () => {
             searchFailed={!!listError}
           />
 
+          {/* A demo account's files come indexed (api/demo/session.ts), so a
+              visitor can ask them a question in the first minute, and the
+              way there was an icon in the header with no word beside it.
+              Whether they did come indexed this page cannot see (the index
+              is asked about only for an account that may index), so the row
+              invites and does not say so. */}
+          {smartSearchIsOffered() && isDemoEmail(profile?.email) && (
+            <div className="smart-index-row">
+              <IonText color="medium">
+                Ask these files a question, and see where each answer comes from.
+              </IonText>
+              <IonButton
+                size="small"
+                fill="outline"
+                onClick={() => navigate('/ask')}
+                data-testid="demo-ask"
+              >
+                Try it
+              </IonButton>
+            </div>
+          )}
+
           {(pending?.length ?? 0) > 0 && (
             <div className="smart-index-row">
               <IonText color="medium">

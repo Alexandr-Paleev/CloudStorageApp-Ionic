@@ -1,1 +1,1 @@
-Cloud Storage: the dashboard, showing the storage meter and a list of files
+Cloud Storage App: ask your files, and check the answers. Beside it, the dashboard, showing the storage meter, folders and a list of files

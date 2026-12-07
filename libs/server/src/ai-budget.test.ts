@@ -162,6 +162,6 @@ describe('the actions the database counts', () => {
   });
 
   it('keep a question inside the free allocation of a day', () => {
-    expect(AI_DAILY_LIMITS.ask).toEqual({ perAccount: 20, total: 100 });
+    expect(AI_DAILY_LIMITS.ask).toEqual({ perAccount: 20, total: 80 });
   });
 });

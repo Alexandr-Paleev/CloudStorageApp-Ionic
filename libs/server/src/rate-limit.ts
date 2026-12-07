@@ -125,8 +125,9 @@ export const CLOUDINARY_IP_LIMIT = 120;
  * Files described per user per minute.
  *
  * The first limit in this file that guards a bill rather than a resource:
- * every call is a request to Claude and one to Voyage, and both are paid per
- * token. What bounds the total is not this number. It said the storage quota
+ * every call asks one model for a description and another for vectors, paid
+ * per token to Claude and Voyage, or out of the neurons Workers AI gives free
+ * each day. What bounds the total is not this number. It said the storage quota
  * did, because a file has to exist before it can be indexed — but describing a
  * file again paid for a new description each time, so one file was enough to
  * spend without end. The total is bounded by the daily budget counted in the

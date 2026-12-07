@@ -94,6 +94,7 @@ function show(route = '/') {
     <Routes>
       <Route path="/" element={<Dashboard />} />
       <Route path="/dashboard/:folderId" element={<Dashboard />} />
+      <Route path="/ask" element={<p>Ask page</p>} />
     </Routes>,
     { route }
   );
@@ -417,6 +418,48 @@ describe('Dashboard', () => {
       expect(indexModel).not.toHaveBeenCalled();
       expect(unindexedFiles).not.toHaveBeenCalled();
       expect(screen.queryByText(/not indexed yet/)).not.toBeInTheDocument();
+    });
+
+    it('tells a demo account its files can be asked, and takes it there', async () => {
+      deployment.offersSmartSearch = true;
+      profile.profile = {
+        tier: 'free',
+        storage_limit: 10 * MB,
+        allowed_providers: ['supabase_storage'],
+        email: 'demo-1763640000000-abc123@example.com',
+      };
+      show();
+
+      fireEvent.click(await screen.findByTestId('demo-ask'));
+
+      expect(await screen.findByText('Ask page')).toBeInTheDocument();
+    });
+
+    it('says nothing of it to an account that is not a demo', async () => {
+      deployment.offersSmartSearch = true;
+      profile.profile = {
+        tier: 'free',
+        storage_limit: 500 * MB,
+        allowed_providers: ['r2'],
+        email: 'person@example.com',
+      };
+      show();
+
+      await waitFor(() => expect(getItems).toHaveBeenCalled());
+      expect(screen.queryByTestId('demo-ask')).not.toBeInTheDocument();
+    });
+
+    it('says nothing of it to a demo account where nobody can ask', async () => {
+      profile.profile = {
+        tier: 'free',
+        storage_limit: 10 * MB,
+        allowed_providers: ['supabase_storage'],
+        email: 'demo-1763640000000-abc123@example.com',
+      };
+      show();
+
+      await waitFor(() => expect(getItems).toHaveBeenCalled());
+      expect(screen.queryByTestId('demo-ask')).not.toBeInTheDocument();
     });
   });
 });
