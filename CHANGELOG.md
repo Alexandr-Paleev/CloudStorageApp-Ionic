@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.21.0] — 2026-12-07
+
 ### Added
 
 - **An answer names the files like the ones it cites** (migrations 029, 030). Two
@@ -48,7 +50,6 @@ reasoning behind the larger decisions lives in
   was newer. It is the upload's date, not the document's, hence "added". The
   dates are read as the caller, one query for the files an answer read; the
   model's message is unchanged, so the eval's answers stand.
-
 - **Why the model is not told which files are alike.** The answers' eval
   records four wordings of a note that told the model which of the files it
   read are versions of one document (`evals/README.md`, "Telling the model
@@ -3447,7 +3448,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.20.0...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.21.0...HEAD
+[4.21.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.20.0...v4.21.0
 [4.20.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.19.0...v4.20.0
 [4.19.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.1...v4.19.0
 [4.18.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.18.0...v4.18.1
