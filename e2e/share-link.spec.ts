@@ -13,12 +13,12 @@ import {
 /**
  * What a share link actually hands over.
  *
- * This is the only place the promise in the README can be checked at all: that
- * a recipient holding the token gets the file and nothing about its owner, and
- * that revoking really closes the door. Both live on the seam between an
- * authenticated session and a browser that has never had one, so no unit test
- * reaches them — /api/share answers a caller carrying no credential except the
- * token in the URL.
+ * This is the only place the promise in docs/features.md can be checked at
+ * all: that a recipient holding the token gets the file and nothing about its
+ * owner, and that revoking really closes the door. Both live on the seam
+ * between an authenticated session and a browser that has never had one, so
+ * no unit test reaches them — /api/share answers a caller carrying no
+ * credential except the token in the URL.
  *
  * The page a link opens is not in this suite. It is the public site's
  * (decision 0014): another origin, another deployment, and nothing here

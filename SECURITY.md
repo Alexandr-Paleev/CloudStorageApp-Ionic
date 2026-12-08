@@ -25,7 +25,7 @@ tracks `main`.
 ## Scope
 
 In scope: this repository, the deployed demo, and anything a fork inherits by
-following the README.
+following the README and [docs/setup.md](docs/setup.md).
 
 Out of scope, and known:
 
@@ -53,7 +53,7 @@ Fixed, documented, and kept in the open rather than quietly patched:
 
 | Issue                                                                   | Where it is written up                                                       |
 | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| An anon key deployed under the name `SUPABASE_SERVICE_ROLE_KEY`, for 221 days | [README postmortem](README.md#-postmortem-the-anon-key-that-was-named-supabase_service_role_key) |
+| An anon key deployed under the name `SUPABASE_SERVICE_ROLE_KEY`, for 221 days | [Postmortem](docs/postmortems.md#-postmortem-the-anon-key-that-was-named-supabase_service_role_key) |
 | Any user could set their own `tier = 'pro'` through an RLS policy       | [ADR 0002](docs/decisions/0002-billing-is-server-write-only.md), migration `002` |
 | `shared_links` readable in full by `public` — every share token in one request | [ADR 0003](docs/decisions/0003-share-tokens-are-stored-hashed.md), migration `004` |
 | A policy on `files` that made link revocation meaningless at the database level | migration `006`                                                              |

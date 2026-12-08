@@ -62,7 +62,7 @@ const HELD = new Set<Stripe.Subscription.Status>([...BILLING, 'unpaid', 'paused'
  * Wider than isBilling. The webhook counts `unpaid` and `paused` as ended and
  * puts the account back on Free, and the plans page offers Free an upgrade.
  * Let through here, that checkout would go to Stripe, whose setting, which
- * the README asks for, holds both and would send the visitor back to the
+ * docs/setup.md asks for, holds both and would send the visitor back to the
  * plans page, to the same button, round and round.
  *
  * `incomplete` is not held, here or by Stripe: it is a first payment that

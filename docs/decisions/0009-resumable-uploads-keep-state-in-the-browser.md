@@ -45,8 +45,8 @@ interrupted at 99%.
   the resume, not the upload: every store call swallows its failure and the
   parts still go up.
 - An upload nobody resumes leaves its parts in R2, billable, until a lifecycle
-  rule sweeps them. The README says to add one; `multipart-abort` is what the
-  Discard button calls so the usual case does not wait for it.
+  rule sweeps them. `docs/setup.md` says to add one; `multipart-abort` is what
+  the Discard button calls so the usual case does not wait for it.
 - The ETags travel through the browser, which means a client that lies about
   them gets a failed assembly rather than a corrupted object: R2 verifies each
   one. The quota is checked when the upload is opened and enforced, as ever, by

@@ -55,7 +55,8 @@ family so that `@aws-sdk`'s three packages move together.
   the week like any other. They also reach a fix that only a major carries:
   for a security update Dependabot applies an ignore's `versions` and not its
   `update-types` (`ignore_condition.rb` in dependabot-core), and the ignore
-  here has no `versions`. That is the gap the README's postmortem is about.
+  here has no `versions`. That is the gap the postmortem in
+  `docs/postmortems.md` is about.
   They have to stay on. With them off, only the
   alert would say so at once, and the production audit, which fails CI on a
   high one in what ships, at the next push. The Python of `evals/` is not
