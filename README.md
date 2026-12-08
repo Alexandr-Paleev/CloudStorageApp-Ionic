@@ -890,21 +890,25 @@ table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 381.6 kB | 385 kB |
-| Largest chunk (Ionic) | 180.9 kB | 185 kB |
-| All assets, route chunks included | 485.8 kB | 490 kB |
+| First load (JS + CSS) | 381.3 kB | 385 kB |
+| Largest chunk (Ionic) | 181.0 kB | 185 kB |
+| All assets, route chunks included | 485.7 kB | 490 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.21.0. Its first load is 0.4 kB over 4.20.0's and
-all assets 0.8 kB more. The packages that changed between the two are terser
-and tar (#336), and 4.20.0's code built with 4.21.0's packages gives the same
-first load and 0.4 kB less of all assets: the first load's 0.4 kB and half of
-the rest came with those packages, and the other 0.4 kB is the page to ask
-from, which now says when each source's file was added and names the files
-alike the ones an answer cites. The release of 4.20.0 changed the table
+Those are the figures of 4.22.0, as CI measured them on `main`. Over 4.21.0's,
+the first load and the Ionic chunk are 0.1 kB more and all assets 0.3 kB more.
+The 0.3 kB is the demo's questions and its row on the dashboard (#356), as that
+pull request's run measured; the 0.1 kB came with the updates merged the same
+day, Ionic 9.0.14, React Router 7.18.7 and Vite 8.4.0 among them, and how much
+each moved was not measured. The table of 4.21.0 was not CI's: its 381.6 and
+485.8 kB came from a build with a local `.env`, which sets more of the app's
+variables than CI does and comes out about 0.4 kB larger on the same code (#356:
+381.6 kB first load there, 381.2 in CI). CI measured 381.2, 180.9 and 485.4 kB
+for 4.21.0: its first load was 4.20.0's and all assets 0.4 kB more, not the 0.4
+and 0.8 kB more written here then. The release of 4.20.0 changed the table
 without a word here: over 4.18.0's, 2.2 kB more first load, 1.7 kB more Ionic
 chunk and 2.3 kB more of all assets, across 4.19.0 and 4.20.0, whose updates
 include Ionic 9.0.13, supabase-js 2.119.2 and TanStack Query 5.108; how much
