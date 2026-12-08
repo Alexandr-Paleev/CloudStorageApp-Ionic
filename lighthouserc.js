@@ -27,7 +27,7 @@ module.exports = {
       /* Desktop, deliberately. Mobile emulation throttles the CPU fourfold and
          the resulting score swings by twenty points between runs on a shared
          runner, which makes an assertion on it noise rather than a signal. The
-         numbers in the README say which preset produced them. */
+         numbers in docs/architecture.md say which preset produced them. */
       settings: { preset: 'desktop' },
     },
     assert: {

@@ -13,13 +13,13 @@ import type { Page, Route } from '@playwright/test';
  *
  * What the stub therefore does not prove: that R2 accepts these signatures,
  * that the bucket's CORS policy exposes the ETag header, or that a real
- * completion reassembles the object. Those need a bucket, and the README says
- * what to set up before trusting them.
+ * completion reassembles the object. Those need a bucket, and docs/setup.md
+ * says what to set up before trusting them.
  *
  * The part URLs are same-origin (`/__r2-part/…`) so the browser never runs a
  * preflight against a host that does not exist. Against a real bucket they are
- * cross-origin, which is exactly what the ExposeHeaders rule in the README is
- * about.
+ * cross-origin, which is exactly what the ExposeHeaders rule in docs/setup.md
+ * is about.
  */
 
 /** 20 MiB — three parts at the 8 MiB part size, and over the 16 MiB threshold. */

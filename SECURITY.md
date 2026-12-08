@@ -25,7 +25,7 @@ tracks `main`.
 ## Scope
 
 In scope: this repository, the deployed demo, and anything a fork inherits by
-following the README.
+following the README and [docs/setup.md](docs/setup.md).
 
 Out of scope, and known:
 
