@@ -10,6 +10,18 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Changed
+
+- **The README is the short version, and opens on the AI.** It was 1,638
+  lines. It now says first what the app answers and how well: the evals'
+  results, what a question costs and takes in production, and what goes
+  wrong and what the product does about it. The rest moved, word for word,
+  to `docs/`: the features, setting it up, the architecture (the bundle
+  table included), the mobile app, development and the postmortems, and
+  every link into it follows. `docs/how-it-was-built.md` is new: who does
+  what between the owner and the coding agents, the process, and six times
+  an agent's conclusion was wrong and what caught it.
+
 ## [4.22.0] — 2026-12-08
 
 ### Added

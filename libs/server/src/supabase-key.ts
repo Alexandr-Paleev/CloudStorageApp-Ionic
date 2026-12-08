@@ -9,7 +9,7 @@
  * wrong key sat in all three Vercel environments for 221 days before the first
  * request that actually read a table exposed it.
  *
- * See the postmortem in README.md.
+ * See the postmortem in docs/postmortems.md.
  */
 
 /**
