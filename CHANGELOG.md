@@ -10,6 +10,16 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Changed
+
+- **The site and the privacy policy say what ending a link cannot do for an
+  image.** An image on Cloudinary is delivered from an address of its own,
+  which does not expire, so whoever has opened one through a share link can
+  keep opening it after the link ends. The app deletes an image without
+  asking Cloudinary to clear its cache, which can serve it for up to 30 days
+  after. The home page's card promised a link "you can take back", and the
+  policy kept files "until you delete them": both now say what they cannot do.
+
 ## [4.23.0] — 2026-12-09
 
 ### Changed

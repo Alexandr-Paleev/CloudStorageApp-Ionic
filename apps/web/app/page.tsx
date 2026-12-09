@@ -37,9 +37,10 @@ const FEATURES = [
   {
     title: 'A link that expires, and one you can take back',
     body:
-      'Share a file by link, give the link a lifetime, or end it yourself. The server keeps ' +
-      'a hash of each link and not the link, so a copy of the database is not a list of ' +
-      'working links.',
+      'Share a file by link, give the link a lifetime, or end it yourself. An image is the ' +
+      'exception: whoever has opened it through the link can keep opening it. The server ' +
+      'keeps a hash of each link and not the link, so a copy of the database is not a list ' +
+      'of working links.',
   },
   {
     title: 'An app, from the browser',
