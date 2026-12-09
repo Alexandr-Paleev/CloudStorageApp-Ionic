@@ -90,8 +90,14 @@ export function forgetDescriptions(): void {
   kept.clear();
 }
 
+/* The characters that turn the text after them around, or set it apart. A
+   browser writes the name, and this page shows it to someone else:
+   `invoice\u202efdp.exe` would read as `invoiceexe.pdf`. */
+const TURNING = /[\u202a-\u202e\u2066-\u2069]/g;
+
 function clip(text: string): string {
-  return text.length > LONGEST_TEXT ? `${text.slice(0, LONGEST_TEXT - 1)}…` : text;
+  const shown = text.replace(TURNING, '');
+  return shown.length > LONGEST_TEXT ? `${shown.slice(0, LONGEST_TEXT - 1)}…` : shown;
 }
 
 function readFile(body: unknown): SharedFile | null {

@@ -21,6 +21,10 @@ reasoning behind the larger decisions lives in
   every link into it follows. `docs/how-it-was-built.md` is new: who does
   what between the owner and the coding agents, the process, and six times
   an agent's conclusion was wrong and what caught it.
+- **CI runs on Node 24, as production does.** Both Vercel projects build
+  and run on Node 24.x, and CI had stayed on 22, so whatever differs between
+  the two would have shown first in production. The whole suite, the site's
+  included, passes on 24.13.1.
 
 ### Security
 
@@ -36,6 +40,11 @@ reasoning behind the larger decisions lives in
   the account's folder would pass its limit, row or no row, or the bucket
   would pass 800 MB. A policy could not: Storage completes an upload sent
   with a signed token as the service role.
+- **A shared file's name is shown without the characters that turn text
+  around.** The browser writes a file's name, and the share page shows it to
+  whoever the link was sent to: a name stored as `invoice`, U+202E,
+  `fdp.exe` read as `invoiceexe.pdf`. The site drops the override and
+  isolate characters (U+202A to U+202E, U+2066 to U+2069) from what it shows.
 
 ## [4.22.0] — 2026-12-08
 
