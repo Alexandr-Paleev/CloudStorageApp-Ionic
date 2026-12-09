@@ -22,6 +22,21 @@ reasoning behind the larger decisions lives in
   what between the owner and the coding agents, the process, and six times
   an agent's conclusion was wrong and what caught it.
 
+### Security
+
+- **The Storage bucket holds what an account puts in it to the account's
+  limit, and all of it to 800 MB.** The quota counts rows, and the browser
+  signs its own uploads to Supabase Storage, so any account, a demo account
+  included, could fill the bucket with bytes no row named, or put a larger
+  object back under a recorded file with the same signed token, which the
+  nightly reconciliation then wrote into the row. The organization has 1 GB
+  on Supabase's free plan; past it, Supabase may answer every request with
+  402 until the next billing cycle, and about 15 GB once would have done it.
+  A trigger on `storage.objects` (migration 032) now refuses an upload when
+  the account's folder would pass its limit, row or no row, or the bucket
+  would pass 800 MB. A policy could not: Storage completes an upload sent
+  with a signed token as the service role.
+
 ## [4.22.0] — 2026-12-08
 
 ### Added
