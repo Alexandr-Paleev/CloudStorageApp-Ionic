@@ -212,8 +212,10 @@ A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.22.0, as CI measured them on `main`. Over 4.21.0's,
-the first load and the Ionic chunk are 0.1 kB more and all assets 0.3 kB more.
+Those are the figures of 4.23.0 and of 4.22.0, as CI measured them on `main`:
+4.23.0 changed none of the app's code or packages, and CI's move from Node 22
+to 24 moved none of the three. Over 4.21.0's, 4.22.0's first load and Ionic
+chunk are 0.1 kB more and all assets 0.3 kB more.
 The 0.3 kB is the demo's questions and its row on the dashboard (#356), as that
 pull request's run measured; the 0.1 kB came with the updates merged the same
 day, Ionic 9.0.14, React Router 7.18.7 and Vite 8.4.0 among them, and how much
