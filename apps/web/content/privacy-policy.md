@@ -1,6 +1,6 @@
 # Privacy Policy for Cloud Storage App
 
-**Last Updated:** November 30, 2026
+**Last Updated:** December 9, 2026
 
 ## Introduction
 
@@ -107,7 +107,7 @@ Contact us at: [paleev045@gmail.com](mailto:paleev045@gmail.com) (or via GitHub 
 ## Data Retention
 
 - **Account data**: Retained while your account is active
-- **Files**: Retained until you delete them or close your account
+- **Files**: Retained until you delete them or close your account. A deleted image can stay in the cache of Cloudinary's content delivery network for up to 30 days, where anyone who has its address can still open it
 - **Demo accounts**: Kept for up to 24 hours, then deleted with their files when the next demo account is opened. While every demo place is taken, one that is more than an hour old is deleted sooner, to make room for the next visitor
 - **Logs**: Kept by the hosting (Vercel) and the error reporting (Sentry) for as long as their plans keep them
 - **AI usage**: Every indexing, search by meaning and question is recorded with how long it took and what the provider said it cost, without your account, the question or a file's name, for 90 days. How many of each your account made in a day is kept for 90 days to hold the daily limits, and deleted with your account
