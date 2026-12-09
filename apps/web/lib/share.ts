@@ -92,8 +92,8 @@ export function forgetDescriptions(): void {
 
 /* The characters that turn the text after them around, or set it apart. A
    browser writes the name, and this page shows it to someone else:
-   `invoice‮fdp.exe` would read as `invoiceexe.pdf`. */
-const TURNING = /[‪-‮⁦-⁩]/g;
+   `invoice\u202efdp.exe` would read as `invoiceexe.pdf`. */
+const TURNING = /[\u202a-\u202e\u2066-\u2069]/g;
 
 function clip(text: string): string {
   const shown = text.replace(TURNING, '');

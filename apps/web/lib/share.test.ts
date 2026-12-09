@@ -119,7 +119,7 @@ describe('describing a share link', () => {
 
   /* Shown as stored, this one reads `invoiceexe.pdf`. */
   it('drops the characters that would make a name read as another', async () => {
-    answering(200, { ...FILE, name: '⁧invoice‮fdp.exe⁩' });
+    answering(200, { ...FILE, name: '\u2067invoice\u202efdp.exe\u2069' });
 
     const description = await describeLink(TOKEN);
 
