@@ -53,8 +53,9 @@ export const DEMO_STORAGE_LIMIT = 10 * 1024 * 1024;
  * account lives DEMO_TTL_MS: with no count, one address would fill the 1 GB
  * of storage the whole project has on Supabase's free plan, real users'
  * files included, in five hours. Twenty at DEMO_STORAGE_LIMIT is 200 MB of
- * quota. The quota counts rows (decision 0004), and bytes a script puts in a
- * bucket with no row it does not count, for these accounts as for any.
+ * quota. The quota counts rows (decision 0004); the Storage bucket holds each
+ * account's folder to the same limit, row or no row, and all of it under the
+ * plan's 1 GB (migrations/032, held to these two by demo.test.ts).
  *
  * Held by the database too (migrations/019), counted under a lock, so two
  * visitors who arrive together cannot both take the last place. The route

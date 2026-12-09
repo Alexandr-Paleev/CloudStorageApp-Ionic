@@ -260,4 +260,26 @@ describe('what the database holds demo accounts to', () => {
       expect(database.test(address), address).toBe(isDemoEmail(address));
     }
   });
+
+  /* Migration 032 holds the bucket itself, row or no row: each account's
+     folder to its limit, and all of it to a ceiling under the 1 GB the whole
+     organization has on Supabase's free plan. Every demo account there can
+     be, full, has to fit under that ceiling, or anyone could fill the bucket
+     without signing in. */
+  it('cannot fill the Storage bucket, all of them together', () => {
+    const bucket = readFileSync(
+      new URL('../../../migrations/032_hold_the_storage_bucket.sql', import.meta.url),
+      'utf8'
+    );
+    const megabytes = /v_ceiling CONSTANT BIGINT := (\d+) \* 1024 \* 1024;/.exec(bucket)?.[1];
+    const ceiling = Number(megabytes) * 1024 * 1024;
+    expect(ceiling).toBeLessThan(1_000_000_000);
+    expect(DEMO_LIVE_LIMIT * DEMO_STORAGE_LIMIT).toBeLessThan(ceiling);
+
+    /* Storage hands a 42501 to the browser with its own text, unless the
+       text mentions row-level security: then it says only that. */
+    const refusals = [...bucket.matchAll(/RAISE EXCEPTION '([^']+)'\s+USING ERRCODE = '42501'/g)];
+    expect(refusals).toHaveLength(2);
+    for (const [, message] of refusals) expect(message).not.toMatch(/row-level security/);
+  });
 });

@@ -2,6 +2,7 @@
 
 Accepted · v4.19.0 ·
 [`migrations/027`](../../migrations/027_claim_uploads.sql),
+[`migrations/032`](../../migrations/032_hold_the_storage_bucket.sql),
 [`libs/server/src/upload-claims.ts`](../../libs/server/src/upload-claims.ts),
 [`libs/server/src/reconcile.ts`](../../libs/server/src/reconcile.ts),
 [`api/cloudinary/[action].ts`](../../api/cloudinary/[action].ts),
@@ -123,3 +124,45 @@ claims at a time.**
   or not. A public webhook route, and the plan's twelve functions are used
   ([0008](0008-two-actions-one-function.md)).
 - **Reconcile more often.** Once a day is what a Hobby project may schedule.
+
+## Supabase Storage (2026-12-09, migration 032)
+
+The bucket had no claims. The browser signs its own uploads
+(`createSignedUploadUrl`), and 020 weighs a row from its object, so audit 8
+found the two gaps above wider there:
+
+- **Bytes with no row**, at as many paths as an account signs, until the
+  night removes them a day later or the account is erased.
+- **Bytes put back under a row.** A signed token is good for two hours and is
+  not spent by its upload: delete the recorded object, send another to its
+  path, and the night writes the new size into the row
+  ([0018](0018-a-nightly-reconciliation.md)) and keeps the bytes.
+
+And the bucket shares the organization's 1 GB on the free plan with nothing
+to stop it: over it, Supabase may answer every request, the database's and
+Auth's too, with 402 until the next billing cycle.
+
+**A trigger on `storage.objects`, not a policy.** Storage asks the policies
+when an upload is signed, before there are bytes, and completes an upload sent
+with a signed token as the service role, which no policy holds (1.100.1,
+`uploadSignedObject` under `dbSuperUser`). A trigger fires whoever writes, and
+Storage deletes the bytes of a write it refuses. `hold_storage_bucket` refuses
+an object with an owner when its account's folder would pass the account's
+limit, row or no row, or when the bucket would pass 800 MB; what the server
+writes with the service-role key has no owner and is not held. One lock for
+the bucket, so uploads that finish together are counted in turn.
+
+- **This one is a limit for the whole deployment**, which the claims decline.
+  Over the ceiling one person stops everybody's uploads to Storage; over the
+  plan they would stop the whole organization for the rest of the month.
+  While billing runs on Stripe's test keys anyone can be on Pro, whose 5 GB is
+  past the ceiling, so one account can fill it with real files, and deleting
+  that account is the remedy. A full bucket reaches Sentry with the first
+  upload it refuses, which the app reports.
+- **On a paid plan, raise the ceiling**, in a new migration.
+  `libs/server/src/demo.test.ts` holds it under 1 GB and above every demo
+  account there can be, full.
+- **Left: bytes that never become an object.** A resumable (TUS) or
+  S3-protocol multipart upload left unfinished keeps its parts, each upload at
+  most the bucket's 50 MB, in any number. The app uses neither; the S3
+  protocol can be turned off in Storage's settings.
