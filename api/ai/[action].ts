@@ -9,6 +9,7 @@ import {
 } from '../../libs/server/src/answer';
 import { AnswerRefused } from '../../libs/server/src/claude-answer';
 import { isDemoEmail } from '../../libs/server/src/demo';
+import { countDemo } from '../../libs/server/src/demo-count';
 import {
   MAX_DESCRIBE_BYTES,
   ProviderNotConfigured,
@@ -613,7 +614,12 @@ async function similarFiles(
  * production runs, and the day's budget is what keeps one visitor from
  * spending everyone's share.
  */
-async function askQuestion(req: VercelRequest, res: VercelResponse, userId: string): Promise<void> {
+async function askQuestion(
+  req: VercelRequest,
+  res: VercelResponse,
+  userId: string,
+  demo: boolean
+): Promise<void> {
   const { question } = bodyOf(req);
   const text = typeof question === 'string' ? question.trim() : '';
 
@@ -643,6 +649,10 @@ async function askQuestion(req: VercelRequest, res: VercelResponse, userId: stri
   /* One unit a question, its search included, claimed before the first call
      that costs (libs/server/src/ai-budget.ts). */
   await claimAiCall(userId, 'ask');
+
+  /* A demo account's questions are counted nowhere else: the account and its
+     counters go within a day (migrations/033). Never throws. */
+  if (demo) await countDemo('asked');
 
   const vector = await step('embed', () => backend.embed(text, 'query'));
   const excerpts = await step('match', () => nearestPieces(req, vector, backend.embeddingModel));
@@ -1175,7 +1185,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
         return;
       }
       meter = meterFor('ask', res, userId);
-      await withMeter(meter, () => askQuestion(req, res, userId));
+      await withMeter(meter, () => askQuestion(req, res, userId, isDemoEmail(user.email)));
       return;
     }
 

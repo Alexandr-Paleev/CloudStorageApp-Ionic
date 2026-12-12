@@ -22,6 +22,7 @@ import { applyCors } from '../../libs/server/src/cors';
 import { eraseAccount } from '../../libs/server/src/account-erase';
 import { configuredProviders } from '../../libs/server/src/erase-providers';
 import { report } from '../../libs/server/src/report';
+import { countDemo } from '../../libs/server/src/demo-count';
 import { activeBackend } from '../../libs/server/src/ai-provider';
 import {
   DEMO_SEARCH_INDEX_ASSET,
@@ -365,6 +366,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await seed(created.user.id, getAppUrl(req)).catch(() => undefined);
 
     const session = await signIn(email, password);
+
+    // The only record that a demo was opened (migrations/033). Never throws.
+    await countDemo('opened');
 
     return res.status(201).json({
       access_token: session.access_token,
