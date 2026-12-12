@@ -12,8 +12,11 @@ import {
 
 const APP_URL = 'https://app.example';
 
-const { admin, storage, table, providers, report } = vi.hoisted(() => ({
+const { admin, storage, table, providers, report, rpc } = vi.hoisted(() => ({
   report: vi.fn(),
+  /* The erase forgets the account's AI counters (028), and a served session
+     is counted (033). */
+  rpc: vi.fn(async (_name: string, _args?: unknown) => ({ data: null, error: null }) as unknown),
   /* What configuredProviders() hands the sweep. Empty by default, which is a
      deployment with neither R2 nor Cloudinary configured. */
   providers: { current: {} as Record<string, unknown> },
@@ -44,8 +47,7 @@ const { admin, storage, table, providers, report } = vi.hoisted(() => ({
 vi.mock('../../libs/server/src/auth', () => ({
   supabase: {
     auth: { admin },
-    // The erase forgets the account's AI counters (028).
-    rpc: async () => ({ data: null, error: null }),
+    rpc: (name: string, args?: unknown) => rpc(name, args),
     storage: { from: () => storage },
     from: (name: string) => ({
       insert: (args: unknown) => {
@@ -131,6 +133,7 @@ function seedableFetch() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  rpc.mockImplementation(async () => ({ data: null, error: null }));
   table.calls = [];
   table.folderId = 'folder-1';
   table.customer = null;
@@ -160,6 +163,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('POST /api/demo/session', () => {
@@ -570,6 +574,35 @@ describe('POST /api/demo/session', () => {
     });
   });
 
+  /* The only record that anyone opened the demo: the account goes within a
+     day, and its AI counters with it (migrations/033). */
+  it('counts a served session, once', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    await handler(post(), mockResponse());
+
+    expect(rpc.mock.calls.filter(([name]) => name === 'count_demo')).toEqual([
+      ['count_demo', { p_what: 'opened' }],
+    ]);
+  });
+
+  it('serves the visitor when the count cannot be written', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    rpc.mockImplementation(async (name: string) =>
+      name === 'count_demo'
+        ? { data: null, error: { message: 'function count_demo does not exist' } }
+        : { data: null, error: null }
+    );
+
+    const res = mockResponse();
+    await handler(post(), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(report).toHaveBeenCalledWith(expect.any(Error), {
+      route: 'demo/session',
+      level: 'warning',
+    });
+  });
+
   it('serves the visitor even when the sweep fails', async () => {
     admin.listUsers.mockRejectedValue(new Error('admin API down'));
 
@@ -631,6 +664,7 @@ describe('POST /api/demo/session', () => {
     expect(res.statusCode).toBe(500);
     expect(JSON.stringify(res.body)).not.toContain('quota exceeded');
     expect(admin.deleteUser).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith('count_demo', expect.anything());
   });
 
   it('says the demo is full when the database holds as many demo accounts as it allows', async () => {

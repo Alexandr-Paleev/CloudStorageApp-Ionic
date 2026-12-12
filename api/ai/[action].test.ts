@@ -249,6 +249,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe('access', () => {
@@ -1107,6 +1108,27 @@ describe('ask (ADR 0019)', () => {
     }
     expect(rpc).not.toHaveBeenCalled();
     expect(embed).not.toHaveBeenCalled();
+  });
+
+  /* The only record of the demo's questions: its account and its counters go
+     within a day (migrations/033). */
+  it('counts a demo account’s question once it is claimed, and no one else’s', async () => {
+    const DEMO = 'demo-1700000000-ab12@example.com';
+    vi.stubEnv('VERCEL_ENV', 'production');
+    callerRpc.mockResolvedValue({ data: PIECES, error: null });
+
+    await handler(ask('How much is the rent?', DEMO), mockResponse());
+
+    const names = rpc.mock.calls.map(([name]) => name);
+    expect(rpc.mock.calls.filter(([name]) => name === 'count_demo')).toEqual([
+      ['count_demo', { p_what: 'asked' }],
+    ]);
+    expect(names.indexOf('claim_ai_call')).toBeLessThan(names.indexOf('count_demo'));
+
+    rpc.mockClear();
+    await handler(ask('How much is the rent?'), mockResponse());
+    await handler(ask('   ', DEMO), mockResponse());
+    expect(rpc).not.toHaveBeenCalledWith('count_demo', expect.anything());
   });
 
   it('claims the question, embeds it as a query, and searches as the caller', async () => {

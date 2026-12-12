@@ -10,6 +10,18 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **How many demo accounts are opened a day, and how many questions they
+  ask.** Nothing could say whether anyone opens the demo: an account is
+  erased within a day, and its AI counters with it; Supabase does not write
+  the Auth log to the database; and the analytics start only after a visitor
+  says yes. Migration 033 keeps one row a day with the two numbers and no
+  account in it, written by the production deployment alone: the e2e suite
+  opens demo accounts against the same database, and is not a visitor. A
+  count that cannot be written is a warning in Sentry, never a failed demo or
+  answer.
+
 ### Changed
 
 - **The site and the privacy policy say what ending a link cannot do for an
