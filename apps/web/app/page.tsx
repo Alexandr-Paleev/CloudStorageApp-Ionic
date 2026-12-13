@@ -81,6 +81,24 @@ export default function HomePage() {
           the sign-in buttons, opens one. It is a real account, seeded with a few files you can ask
           questions of, and deleted after 24 hours.
         </p>
+        <figure className={styles.demo}>
+          {/* Fetched only when played, so the page does not wait for it; the poster is the
+              answer it ends on. */}
+          <video
+            src="/demo.mp4"
+            poster="/demo-poster.jpg"
+            width={390}
+            height={844}
+            controls
+            muted
+            playsInline
+            preload="none"
+          />
+          <figcaption>
+            The demo in 21 seconds, recorded on production: from this page to an answer, and the
+            piece of the lease it cites.
+          </figcaption>
+        </figure>
       </section>
 
       <section className={styles.section} aria-labelledby="what-it-does">
