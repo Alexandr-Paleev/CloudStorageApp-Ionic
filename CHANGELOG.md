@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.24.0] — 2026-12-13
+
 ### Added
 
 - **How many demo accounts are opened a day, and how many questions they
@@ -3591,7 +3593,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.23.0...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.24.0...HEAD
+[4.24.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.23.0...v4.24.0
 [4.23.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.22.0...v4.23.0
 [4.22.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.21.0...v4.22.0
 [4.21.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.20.0...v4.21.0
