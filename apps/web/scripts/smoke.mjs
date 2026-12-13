@@ -266,6 +266,12 @@ async function asAVisitor(stub) {
       /^https?:\/\/[^/]+\/login$/.test((await app.getAttribute('href')) ?? ''),
       'the link to the app does not lead to its login page'
     );
+    /* The login page opens a demo account, below its sign-in buttons. */
+    const demo = page.getByRole('link', { name: 'Try the demo' });
+    expect(
+      /^https?:\/\/[^/]+\/login$/.test((await demo.getAttribute('href')) ?? ''),
+      'the way into the demo does not lead to the login page'
+    );
     await page.goto(`${origin}/pricing`, { waitUntil: 'networkidle' });
     expect(
       await page.getByRole('heading', { level: 1 }).isVisible(),
