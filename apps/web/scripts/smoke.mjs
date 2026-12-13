@@ -139,6 +139,22 @@ async function asACrawler() {
   );
   expect(policy.includes("frame-ancestors 'none'"), 'the policy is not the one in next.config.ts');
 
+  /* The recording of the demo is the site's own file, and nothing in the
+     policy stops a page playing it: with no media-src, default-src decides.
+     Playwright's Chromium cannot decode H.264, so this is asked of the
+     server and the policy rather than of a player. */
+  expect(html.includes('src="/demo.mp4"'), 'the recording of the demo is not on the page');
+  const video = await fetch(`${origin}/demo.mp4`);
+  await video.body?.cancel();
+  expect(
+    video.status === 200 && video.headers.get('content-type') === 'video/mp4',
+    `/demo.mp4 answered ${video.status}, ${video.headers.get('content-type')}`
+  );
+  expect(
+    !policy.includes('media-src') && policy.includes("default-src 'self'"),
+    'the policy may not let the page play the recording of the demo'
+  );
+
   const robots = await fetch(`${origin}/robots.txt`);
   expect(robots.status === 200, `/robots.txt answered ${robots.status}`);
   const rules = await robots.text();

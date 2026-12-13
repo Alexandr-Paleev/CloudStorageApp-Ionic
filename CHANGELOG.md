@@ -10,6 +10,17 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **The demo in 21 seconds, on the site and in the README.** A recording
+  made on production: the site, "Try the demo", a demo account, a question
+  about the lease, and the answer with the piece of the lease it cites. A
+  pointer drawn into the page shows each click: the browser that records
+  draws none. On the site it sits under the first buttons and is fetched
+  only when played; its poster is the answer. The README shows the poster
+  and links to the recording. The wait while the demo account is made,
+  about twelve seconds, is cut out of it.
+
 ### Changed
 
 - **The demo is in English.** Its lease and its electricity bill were in

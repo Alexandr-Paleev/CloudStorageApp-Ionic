@@ -16,6 +16,10 @@ An **open-source** cloud storage product that answers questions about the files 
 
 🔗 **[Live Demo](https://cloud-storage-app-ionic-v0.vercel.app)** | 🌐 **[Site](https://cloud-storage-web-xi.vercel.app)** | 💎 **[Pro tier](docs/features.md#-pro-tier)** | 📦 **[Releases](https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/releases)** | 📓 **[Changelog](CHANGELOG.md)**
 
+<a href="https://cloud-storage-web-xi.vercel.app/demo.mp4"><img src="apps/web/public/demo-poster.jpg" width="240" alt="Where the recording ends: asked when the lease ends, the demo answers 31 January 2027 and cites the lease it read it from"></a>
+
+▶ **[The demo in 21 seconds](https://cloud-storage-web-xi.vercel.app/demo.mp4)**, recorded on production: from the site to an answer, and the piece of the lease it cites.
+
 > ⚡ **No sign-up needed.** "Just looking? Open a demo account", at the foot of
 > the login page, opens a private account seeded with a few files. They come
 > indexed, and the Ask page offers three questions to try: when the lease ends,
