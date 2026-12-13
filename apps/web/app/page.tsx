@@ -77,9 +77,9 @@ export default function HomePage() {
           </a>
         </div>
         <p className={styles.note}>
-          No sign-up: the button leads to the login page, and the last link on it opens a demo
-          account. It is a real account, seeded with a few files you can ask questions of, and
-          deleted after 24 hours.
+          No sign-up: the button leads to the login page, and <em>Open a demo account</em>, below
+          the sign-in buttons, opens one. It is a real account, seeded with a few files you can ask
+          questions of, and deleted after 24 hours.
         </p>
       </section>
 

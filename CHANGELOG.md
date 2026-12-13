@@ -27,8 +27,9 @@ reasoning behind the larger decisions lives in
 - **The site's first button leads to the demo.** It said "Open the app", like
   the button in the header beside it, and the demo was the small print under
   them, so a visitor without an account was offered only a sign-in form. It
-  now says "Try the demo" and leads to the login page, whose last link opens a
-  demo account with no sign-up; "Open the app" stays in the header.
+  now says "Try the demo" and leads to the login page, where "Open a demo
+  account", below the sign-in buttons, opens one with no sign-up; "Open the
+  app" stays in the header.
 
 - **The site and the privacy policy say what ending a link cannot do for an
   image.** An image on Cloudinary is delivered from an address of its own,
