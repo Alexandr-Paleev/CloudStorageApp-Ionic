@@ -247,7 +247,7 @@ describe('POST /api/demo/session', () => {
         if (String(input) === INDEX_URL) {
           return {
             ok: true,
-            json: async () => ({ model, files: { 'factura-luz-marzo-2026.txt': entry } }),
+            json: async () => ({ model, files: { 'electricity-bill-march-2026.txt': entry } }),
           } as unknown as Response;
         }
         return base(input);

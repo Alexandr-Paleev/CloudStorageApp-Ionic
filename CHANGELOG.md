@@ -10,6 +10,18 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Changed
+
+- **The demo is in English.** Its lease and its electricity bill were in
+  Russian and Spanish, and one of the three questions it offers was asked in
+  Spanish, to show an answer read from a file in another language. A visitor
+  who reads only English got an answer that quoted what they could not read.
+  Both files are now in English, with the same dates and amounts, and the
+  third question asks when the flight to Lisbon leaves. The index the demo
+  is seeded with holds the two new files; its other five entries are as they
+  were. The app still answers across languages, and the evals still measure
+  it in English, Spanish and Russian.
+
 ## [4.24.0] — 2026-12-13
 
 ### Added

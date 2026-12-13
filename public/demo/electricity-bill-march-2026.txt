@@ -1,0 +1,19 @@
+EXAMPLE ENERGY S.A. — a sample document for the demo; the data is made up
+
+Electricity bill
+Invoice number: EJ-2026-03-0417
+Billing period: 1 March 2026 – 31 March 2026
+Account holder: Demo customer
+Supply address: 12 Fictitious Street, 3rd floor B, Valencia
+
+Contracted power: 4.6 kW
+Consumption in the period: 212 kWh
+
+Power charge: €13.85
+Energy charge: €31.48
+Electricity tax: €2.32
+Meter rental: €0.81
+VAT (21%): €10.24
+Total to pay: €58.70
+
+Charged to your account on: 10 April 2026
