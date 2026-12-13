@@ -67,16 +67,19 @@ export default function HomePage() {
           stops working when you say so, and runs in a browser or installs from there as an app.
         </p>
         <div className={styles.actions}>
+          {/* The demo, not the app: a visitor has no account yet, and "Open the app"
+              stays at the top of every page for one who has. */}
           <a className={styles.primary} href={`${APP_ORIGIN}/login`}>
-            Open the app
+            Try the demo
           </a>
           <a className={styles.secondary} href={REPOSITORY_URL}>
             Read the source
           </a>
         </div>
         <p className={styles.note}>
-          Just looking? The login page opens a demo account with no sign-up. It is a real account,
-          seeded with a few files you can ask questions of, and deleted after 24 hours.
+          No sign-up: the button leads to the login page, and the last link on it opens a demo
+          account. It is a real account, seeded with a few files you can ask questions of, and
+          deleted after 24 hours.
         </p>
       </section>
 
