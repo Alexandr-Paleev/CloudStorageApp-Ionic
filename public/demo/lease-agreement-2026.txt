@@ -1,0 +1,16 @@
+APARTMENT LEASE AGREEMENT No. 12/2026
+A sample for the demo; all names and details are made up.
+
+Kazan, 1 February 2026
+
+Landlord: Ivan Ivanov (sample).
+Tenant: Peter Petrov (sample).
+
+1. The landlord lets the tenant a two-room apartment at 5 Example Street, apartment 17.
+2. Term of the lease: from 1 February 2026 to 31 January 2027.
+3. Rent: 35,000 roubles a month, paid by the 5th of each month by transfer to the landlord's card.
+4. Deposit: 35,000 roubles, returned on moving out if the apartment is handed back in its original condition.
+5. The tenant pays the utilities separately, by the meter readings.
+6. Pets are allowed only with the landlord's written consent.
+
+Signed by both parties.

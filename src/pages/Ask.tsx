@@ -26,12 +26,11 @@ import './Ask.css';
 const MAX_QUESTION = 500;
 
 /* What a demo account can ask with one tap. The answer to each is in one of
-   the demo's files (public/demo), written in another language than the
-   question: a Russian lease, a Spanish bill, an English itinerary. */
+   the demo's files (public/demo): the lease, the bill, the itinerary. */
 const DEMO_QUESTIONS = [
   'When does my lease end?',
   'How much was the March electricity bill?',
-  '¿A qué hora sale mi vuelo a Lisboa?',
+  'What time does my flight to Lisbon leave?',
 ] as const;
 
 interface Turn {

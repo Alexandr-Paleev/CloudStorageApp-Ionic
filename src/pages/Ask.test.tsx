@@ -336,7 +336,7 @@ describe('Ask', () => {
     expect(examples.map((b) => b.textContent)).toEqual([
       'When does my lease end?',
       'How much was the March electricity bill?',
-      '¿A qué hora sale mi vuelo a Lisboa?',
+      'What time does my flight to Lisbon leave?',
     ]);
 
     fireEvent.click(examples[0]!);

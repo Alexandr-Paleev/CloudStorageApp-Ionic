@@ -18,8 +18,9 @@ An **open-source** cloud storage product that answers questions about the files 
 
 > ⚡ **No sign-up needed.** "Just looking? Open a demo account", at the foot of
 > the login page, opens a private account seeded with a few files. They come
-> indexed, and the Ask page offers three questions to try, each answered from a
-> file in another language than the question. Once it is a day old, the next
+> indexed, and the Ask page offers three questions to try: when the lease ends,
+> what the March electricity bill came to, and when the flight to Lisbon
+> leaves. Once it is a day old, the next
 > demo account opened deletes it. It is a real account — same row-level
 > security, same quota check, same Stripe test-mode checkout — because a demo
 > running down a different code path stops proving anything. Three things
