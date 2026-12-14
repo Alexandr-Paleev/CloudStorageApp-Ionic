@@ -143,9 +143,11 @@ async function asACrawler() {
      files, and nothing in the policy stops a page playing them: with no
      media-src, default-src decides. Playwright's Chromium cannot decode
      H.264, so this is asked of the server and the policy rather than of a
-     player. */
+     player. The button over each poster is a link to its file in the HTML,
+     so that without JavaScript the browser still plays it. */
   for (const file of ['/demo-desktop.mp4', '/demo.mp4']) {
     expect(html.includes(`src="${file}"`), `the recording ${file} is not on the page`);
+    expect(html.includes(`href="${file}"`), `nothing plays ${file} without JavaScript`);
     const video = await fetch(`${origin}${file}`);
     await video.body?.cancel();
     expect(

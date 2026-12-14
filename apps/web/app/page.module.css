@@ -58,48 +58,6 @@
   color: var(--color-text-muted);
 }
 
-.demo {
-  margin: 2rem 0 0;
-}
-
-.demo video {
-  display: block;
-  width: 100%;
-  height: auto;
-  border: 1px solid var(--color-border);
-  border-radius: 1rem;
-}
-
-/* The same steps recorded twice: on a laptop's screen for a wide window, on
-   a phone's for a narrow one, so each visitor sees the screen they are on.
-   Neither recording is fetched until it is played; the hidden one's poster
-   is: 46 kB on a phone, 28 kB on a laptop. */
-.demo .demoDesktop {
-  max-width: 60rem;
-}
-
-.demo .demoPhone {
-  display: none;
-  max-width: 18rem;
-}
-
-@media (max-width: 30rem) {
-  .demo .demoDesktop {
-    display: none;
-  }
-
-  .demo .demoPhone {
-    display: block;
-  }
-}
-
-.demo figcaption {
-  max-width: var(--measure);
-  margin-top: 0.5rem;
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
 .section {
   padding-top: clamp(2rem, 5vw, 3.5rem);
   padding-bottom: clamp(2rem, 5vw, 3.5rem);

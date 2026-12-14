@@ -13,15 +13,18 @@ reasoning behind the larger decisions lives in
 ### Added
 
 - **The demo recorded, on the site and in the README.** Recorded on
-  production twice, on a laptop's screen (21 seconds) and on a phone's (23):
+  production twice, on a laptop's screen (24 seconds) and on a phone's (23):
   the site, "Try the demo", a demo account, a question about the lease, and
   the answer with the piece of the lease it cites. A pointer drawn into the
   page shows each click: the browser that records draws none. On the site the
-  recording sits under the first buttons, the laptop's in a wide window and
-  the phone's in a narrow one, and neither is fetched until it is played;
-  each poster is the answer it ends on. The README shows the laptop's poster
-  and links to both. The wait while the demo account is made, about twelve
-  seconds, and the browser's way from the site to the app are cut out.
+  recording sits under the first buttons, the laptop's in a wide window, in
+  the frame of a browser's window and no wider than the 1024 pixels it was
+  recorded in, so its text is the app's own size; the phone's in a narrow
+  one, in a phone's frame. Each shows the answer it ends on and one button
+  that plays it, and neither is fetched until then. The README shows the
+  laptop's poster and links to both. The wait while the demo account is
+  made, about twelve seconds, and the browser's way from the site to the app
+  are cut out.
 
 ### Changed
 

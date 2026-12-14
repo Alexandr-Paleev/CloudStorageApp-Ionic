@@ -1,0 +1,127 @@
+/* The recording of the demo on the home page, and the button that plays it.
+   Next puts the site's style modules in one file, so the share link's page
+   downloads these rules too: 0.35 kB, gzipped. */
+
+.demo {
+  margin: 3rem 0 0;
+}
+
+.demo video {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The same steps recorded twice: on a laptop's screen for a wide window, on
+   a phone's for a narrow one, so each visitor sees the screen they are on.
+   Neither recording is fetched until it is played; the hidden one's poster
+   is: 46 kB on a phone, 28 kB on a laptop.
+   The laptop's was recorded in a window 1024 pixels wide, and is shown no
+   wider: its text is then the app's own size. In a frame, so that it reads
+   as the app in a browser and not as a picture dropped into the page. */
+.window {
+  max-width: calc(64rem + 2px);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: 0.875rem;
+  background: var(--color-surface);
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 16px 40px -12px rgb(15 23 42 / 0.18),
+    0 40px 80px -32px rgb(79 70 229 / 0.35);
+}
+
+.windowBar {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-background);
+}
+
+.windowBar span {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: #ff5f57;
+}
+
+.windowBar span:nth-child(2) {
+  background: #febc2e;
+}
+
+.windowBar span:nth-child(3) {
+  background: #28c840;
+}
+
+/* No taller than most of the screen it is shown on, so it is seen whole. */
+.phone {
+  display: none;
+  width: min(100%, calc(70svh * 390 / 844 + 0.75rem));
+  margin: 0 auto;
+  overflow: hidden;
+  border: 0.375rem solid #0f172a;
+  border-radius: 1.75rem;
+  box-shadow: 0 24px 48px -16px rgb(15 23 42 / 0.35);
+}
+
+@media (max-width: 30rem) {
+  .window {
+    display: none;
+  }
+
+  .phone {
+    display: block;
+  }
+}
+
+.player {
+  position: relative;
+}
+
+/* The whole poster starts it; the button sits below the answer it shows. */
+.play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 15%;
+  text-decoration: none;
+}
+
+.play:focus-visible {
+  outline-offset: -4px;
+}
+
+.playLabel {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.85rem 1.5rem 0.85rem 1.25rem;
+  border-radius: 999px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font-weight: 600;
+  box-shadow: 0 10px 30px -8px rgb(79 70 229 / 0.6);
+  transition: transform 150ms ease;
+}
+
+.play:hover .playLabel {
+  transform: scale(1.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .playLabel {
+    transition: none;
+  }
+}
+
+.demo figcaption {
+  max-width: var(--measure);
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--color-text-muted);
+}

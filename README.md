@@ -18,7 +18,7 @@ An **open-source** cloud storage product that answers questions about the files 
 
 <a href="https://cloud-storage-web-xi.vercel.app/demo-desktop.mp4"><img src="apps/web/public/demo-desktop-poster.jpg" width="640" alt="Where the recording ends: asked when the lease ends, the demo answers 31 January 2027 and cites the lease it read it from"></a>
 
-▶ **[The demo in 21 seconds](https://cloud-storage-web-xi.vercel.app/demo-desktop.mp4)**, recorded on production: from the site to an answer, and the piece of the lease it cites. The same on a phone: **[23 seconds](https://cloud-storage-web-xi.vercel.app/demo.mp4)**.
+▶ **[The demo in 24 seconds](https://cloud-storage-web-xi.vercel.app/demo-desktop.mp4)**, recorded on production: from the site to an answer, and the piece of the lease it cites. The same on a phone: **[23 seconds](https://cloud-storage-web-xi.vercel.app/demo.mp4)**.
 
 > ⚡ **No sign-up needed.** "Just looking? Open a demo account", at the foot of
 > the login page, opens a private account seeded with a few files. They come
