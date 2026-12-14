@@ -17,14 +17,17 @@ import { leaveDeletionNotice } from '../utils/deletion-notice';
  * what it does with a wrong password.
  */
 
-const { login, register, demoStart, signInWithGoogle, navigate, user } = vi.hoisted(() => ({
-  login: vi.fn(),
-  register: vi.fn(),
-  demoStart: vi.fn(),
-  signInWithGoogle: vi.fn(),
-  navigate: vi.fn(),
-  user: { current: null as unknown },
-}));
+const { login, register, demoStart, signInWithGoogle, navigate, user, loadDashboard } = vi.hoisted(
+  () => ({
+    login: vi.fn(),
+    register: vi.fn(),
+    demoStart: vi.fn(),
+    signInWithGoogle: vi.fn(),
+    navigate: vi.fn(),
+    user: { current: null as unknown },
+    loadDashboard: vi.fn(),
+  })
+);
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ login, register, user: user.current }),
@@ -33,6 +36,7 @@ vi.mock('../contexts/AuthContext', () => ({
 vi.mock('../services/demo.service', () => ({
   default: { start: (...a: unknown[]) => demoStart(...a) },
 }));
+vi.mock('./load-dashboard', () => ({ loadDashboard: () => loadDashboard() }));
 vi.mock('../services/auth.service', () => ({
   authService: { signInWithGoogle: (...a: unknown[]) => signInWithGoogle(...a) },
 }));
@@ -104,6 +108,7 @@ beforeEach(() => {
   // As this project answers a sign-up: the address is to be confirmed first.
   register.mockResolvedValue({ signedIn: false });
   demoStart.mockResolvedValue(undefined);
+  loadDashboard.mockResolvedValue({ default: () => null });
 });
 
 describe('Login', () => {
@@ -227,6 +232,20 @@ describe('Login', () => {
 
       await waitFor(() => expect(demoStart).toHaveBeenCalled());
       expect(navigate).toHaveBeenCalledWith('/dashboard');
+    });
+
+    /* The server takes seconds to make the account (7.2 of them on
+       production on 14.12.2026), and the dashboard's code used to be asked
+       for only after them. */
+    it('fetches the dashboard\u2019s code while the account is being made', async () => {
+      demoStart.mockImplementation(() => new Promise<void>(() => undefined));
+
+      show();
+      fireEvent.click(ionButtonByText('demo account'));
+
+      await waitFor(() => expect(demoStart).toHaveBeenCalled());
+      expect(loadDashboard).toHaveBeenCalledTimes(1);
+      expect(navigate).not.toHaveBeenCalled();
     });
 
     /* The demo is the first thing a visitor with ninety seconds touches, so a

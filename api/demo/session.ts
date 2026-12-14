@@ -96,34 +96,43 @@ async function expiredDemoUsers(): Promise<AdminUser[]> {
 }
 
 /**
- * Removes demo accounts that have aged out.
+ * Removes demo accounts that have aged out, and says how many went.
  *
- * Runs before the new account rather than after the response: work scheduled
- * after res.json() on a serverless function may never execute, so "clean up
- * later" would mean "never". Failures here are swallowed — a visitor should not
- * be turned away because yesterday's rubbish would not go.
+ * Runs while the new account is made, and the response waits for it: work
+ * scheduled after res.json() on a serverless function may never execute, so
+ * "clean up later" would mean "never". It used to run before the new account,
+ * one account after another, and the visitor waited for the sum. Failures here
+ * are swallowed — a visitor should not be turned away because yesterday's
+ * rubbish would not go.
  */
-async function sweepExpired(): Promise<void> {
+async function sweepExpired(): Promise<number> {
   const expired = await expiredDemoUsers();
   const providers = configuredProviders();
 
-  for (const user of expired) {
-    /* The same erase an account deletion runs: every provider by prefix, then
-       the rows, then the user. This used to remove the first 200 Supabase
-       Storage objects and the rows, and nothing else. Images go to Cloudinary
-       by default, so everything a demo visitor uploaded stayed there, paid for
-       and counted by nobody, once the row that named it was gone. One account
-       that will not go must not stop the next. */
-    try {
-      const { failures } = await eraseAccount(user.id, { supabase, ...providers });
-      if (failures.length > 0) {
-        console.error(`[demo/session] sweep left ${failures.join(', ')} behind for ${user.id}`);
+  /* All at once: each account is its own owner's prefix and rows, and the
+     visitor waits for the slowest rather than for every one in turn. */
+  const erased = await Promise.all(
+    expired.map(async (user) => {
+      /* The same erase an account deletion runs: every provider by prefix,
+         then the rows, then the user. This used to remove the first 200
+         Supabase Storage objects and the rows, and nothing else. Images go to
+         Cloudinary by default, so everything a demo visitor uploaded stayed
+         there, paid for and counted by nobody, once the row that named it was
+         gone. One account that will not go must not stop the next. */
+      try {
+        const { failures } = await eraseAccount(user.id, { supabase, ...providers });
+        if (failures.length > 0) {
+          console.error(`[demo/session] sweep left ${failures.join(', ')} behind for ${user.id}`);
+        }
+        return true;
+      } catch (error) {
+        console.error(`[demo/session] sweep could not erase ${user.id}:`, error);
+        await report(error, { route: 'demo/sweep', userId: user.id, level: 'warning' });
+        return false;
       }
-    } catch (error) {
-      console.error(`[demo/session] sweep could not erase ${user.id}:`, error);
-      await report(error, { route: 'demo/sweep', userId: user.id, level: 'warning' });
-    }
-  }
+    })
+  );
+  return erased.filter(Boolean).length;
 }
 
 /**
@@ -191,10 +200,13 @@ async function makeRoom(): Promise<boolean> {
  * Best-effort per file. An account with two of three files is a working demo;
  * refusing the whole session because one asset 404'd is not. The same goes for
  * the index: a file without its row is offered as not indexed, nothing worse.
+ *
+ * Every file at once. One after another they cost the visitor 2 to 4.5 seconds
+ * (the thirteen demo sessions of 13–14.12.2026, read from their rows), most of
+ * the wait for a demo. The index is the caller's, fetched while the account
+ * was being made.
  */
-async function seed(userId: string, appUrl: string): Promise<void> {
-  const index = await seedIndex(appUrl);
-
+async function seed(userId: string, appUrl: string, index: DemoSearchIndex | null): Promise<void> {
   const { data: folder } = await supabase
     .from('folders')
     .insert({ name: DEMO_FOLDER_NAME, user_id: userId, parent_id: null })
@@ -203,68 +215,88 @@ async function seed(userId: string, appUrl: string): Promise<void> {
 
   const folderId = (folder as { id: string } | null)?.id ?? null;
 
-  for (const item of DEMO_SEED) {
-    try {
-      const response = await fetch(`${appUrl}/demo/${item.asset}`);
-      if (!response.ok) continue;
-      const bytes = Buffer.from(await response.arrayBuffer());
+  /* The dashboard lists the newest first. Written one after another, the rows
+     came out in DEMO_SEED's order; written at once, they would come out in
+     whichever order they landed. So each gets its own moment, a millisecond
+     apart, in that order. */
+  const start = Date.now();
+  await Promise.all(
+    DEMO_SEED.map((item, i) =>
+      seedFile(userId, appUrl, index, folderId, item, new Date(start + i).toISOString())
+    )
+  );
+}
 
-      const path = demoStoragePath(userId, item.name, Date.now());
-      const { error: uploadError } = await supabase.storage
-        .from(BUCKET)
-        .upload(path, bytes, { contentType: item.type, upsert: false });
-      if (uploadError) continue;
+/** One seed file: its bytes, its object, its row, and its piece of the index. */
+async function seedFile(
+  userId: string,
+  appUrl: string,
+  index: DemoSearchIndex | null,
+  folderId: string | null,
+  item: (typeof DEMO_SEED)[number],
+  createdAt: string
+): Promise<void> {
+  try {
+    const response = await fetch(`${appUrl}/demo/${item.asset}`);
+    if (!response.ok) return;
+    const bytes = Buffer.from(await response.arrayBuffer());
 
-      const { data: signed } = await supabase.storage
-        .from(BUCKET)
-        .createSignedUrl(path, SIGNED_URL_TTL);
-      if (!signed) continue;
+    const path = demoStoragePath(userId, item.name, Date.now());
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET)
+      .upload(path, bytes, { contentType: item.type, upsert: false });
+    if (uploadError) return;
 
-      const { data: row } = await supabase
-        .from('files')
-        .insert({
-          name: item.name,
-          size: bytes.length,
-          type: item.type,
-          download_url: signed.signedUrl,
-          storage_path: path,
-          storage_type: 'supabase_storage',
-          folder_id: item.location === 'folder' ? folderId : null,
-          user_id: userId,
-        })
-        .select('id')
-        .single();
+    const { data: signed } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(path, SIGNED_URL_TTL);
+    if (!signed) return;
 
-      const fileId = (row as { id: string } | null)?.id;
-      const indexed = index?.files[item.asset];
-      if (index && indexed && fileId) {
-        await supabase.from('file_embeddings').insert({
-          file_id: fileId,
-          user_id: userId,
-          summary: indexed.summary,
-          tags: indexed.tags,
-          embedding: toVectorLiteral(indexed.embedding),
-          summary_model: indexed.summary_model,
-          embedding_model: index.model,
-          indexed_at: new Date().toISOString(),
-        });
-        /* And its pieces, for a question (ADR 0019): one insert for the file. */
-        if (indexed.pieces?.length) {
-          await supabase.from('file_chunks').insert(
-            indexed.pieces.map((piece, i) => ({
-              file_id: fileId,
-              chunk_index: i,
-              user_id: userId,
-              content: piece.content,
-              embedding: toVectorLiteral(piece.embedding),
-              embedding_model: index.model,
-            }))
-          );
-        }
+    const { data: row } = await supabase
+      .from('files')
+      .insert({
+        name: item.name,
+        size: bytes.length,
+        type: item.type,
+        download_url: signed.signedUrl,
+        storage_path: path,
+        storage_type: 'supabase_storage',
+        folder_id: item.location === 'folder' ? folderId : null,
+        user_id: userId,
+        created_at: createdAt,
+      })
+      .select('id')
+      .single();
+
+    const fileId = (row as { id: string } | null)?.id;
+    const indexed = index?.files[item.asset];
+    if (index && indexed && fileId) {
+      await supabase.from('file_embeddings').insert({
+        file_id: fileId,
+        user_id: userId,
+        summary: indexed.summary,
+        tags: indexed.tags,
+        embedding: toVectorLiteral(indexed.embedding),
+        summary_model: indexed.summary_model,
+        embedding_model: index.model,
+        indexed_at: new Date().toISOString(),
+      });
+      /* And its pieces, for a question (ADR 0019): one insert for the file. */
+      if (indexed.pieces?.length) {
+        await supabase.from('file_chunks').insert(
+          indexed.pieces.map((piece, i) => ({
+            file_id: fileId,
+            chunk_index: i,
+            user_id: userId,
+            content: piece.content,
+            embedding: toVectorLiteral(piece.embedding),
+            embedding_model: index.model,
+          }))
+        );
       }
-    } catch {
-      /* one asset short of a full demo is still a demo */
     }
+  } catch {
+    /* one asset short of a full demo is still a demo */
   }
 }
 
@@ -336,8 +368,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
   }
 
+  /* Neither needs the account, so neither waits for it: yesterday's accounts
+     go while this one is made, and the seed's index arrives meanwhile. Every
+     answer below waits for the sweep (see sweepExpired). */
+  const sweeping = sweepExpired().catch(() => 0);
+
   try {
-    await sweepExpired().catch(() => undefined);
+    const appUrl = getAppUrl(req);
+    const indexing = seedIndex(appUrl);
 
     const email = demoEmail();
     const password = demoPassword();
@@ -346,8 +384,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let { data: created, error: createError } = await create();
 
+    /* Refused while the sweep was still erasing: the places it freed are
+       this visitor's, so the account is asked for again once it is done. */
+    if ((createError || !created?.user) && (await sweeping) > 0) {
+      ({ data: created, error: createError } = await create());
+    }
+
     /* Full, the limit doing its job. The oldest demo account, once it is an
-       hour old, makes room, and the account is asked for once more. */
+       hour old, makes room, and the account is asked for once more. Never
+       while the sweep runs: a refusal has waited for it above, so the two
+       cannot pick the same account. */
     if ((createError || !created?.user) && (await demoIsFull()) && (await makeRoom())) {
       ({ data: created, error: createError } = await create());
     }
@@ -356,6 +402,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       /* Not reported: a full demo is the limit doing its job, and a place
          frees up once an account is an hour old. */
       if (await demoIsFull()) {
+        await sweeping;
         return res.status(503).json({
           message: 'The demo is full right now. Try again later, or create an account.',
         });
@@ -363,13 +410,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       throw new Error(`Could not create the demo account: ${createError?.message}`);
     }
 
-    await seed(created.user.id, getAppUrl(req)).catch(() => undefined);
+    await seed(created.user.id, appUrl, await indexing).catch(() => undefined);
 
     const session = await signIn(email, password);
 
     // The only record that a demo was opened (migrations/033). Never throws.
     await countDemo('opened');
 
+    await sweeping;
     return res.status(201).json({
       access_token: session.access_token,
       refresh_token: session.refresh_token,
@@ -379,6 +427,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[demo/session]', message);
     await report(error, { route: 'demo/session' });
+    await sweeping;
     return res.status(500).json({ message: 'Could not start a demo session' });
   }
 }

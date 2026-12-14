@@ -4,6 +4,7 @@ import {
   DEMO_ADDRESS_PATTERN,
   DEMO_LIVE_LIMIT,
   DEMO_RATE_LIMIT,
+  DEMO_SEED,
   DEMO_SWEEP_LIMIT,
   DEMO_SWEEP_PAGE_SIZE,
   DEMO_SWEEP_PAGES,
@@ -113,6 +114,8 @@ const post = (headers: Record<string, string> = {}) =>
       ...headers,
     },
   });
+
+const tick = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function seedableFetch() {
   return vi.fn(async (input: string | URL) => {
@@ -287,6 +290,25 @@ describe('POST /api/demo/session', () => {
         embedding: '[0.5,-0.25]',
         embedding_model: '@cf/baai/bge-m3',
       });
+    });
+
+    it('fetches the index while the account is being made, not after', async () => {
+      const events: string[] = [];
+      const fetchMock = withIndex('@cf/baai/bge-m3');
+      const base = fetchMock.getMockImplementation()!;
+      fetchMock.mockImplementation(async (input: string | URL) => {
+        if (String(input) === INDEX_URL) events.push('index');
+        return base(input);
+      });
+      admin.createUser.mockImplementation(async () => {
+        await tick(10);
+        events.push('created');
+        return { data: { user: { id: 'user-1' } }, error: null };
+      });
+
+      await handler(post(), mockResponse());
+
+      expect(events).toEqual(['index', 'created']);
     });
 
     /* The pieces a question is answered from (ADR 0019): a demo cannot index,
@@ -760,6 +782,132 @@ describe('POST /api/demo/session', () => {
       expect(res.statusCode).toBe(503);
       expect(admin.deleteUser).toHaveBeenCalledWith('demo-old');
       expect(admin.createUser).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  /* Measured on production on 14.12.2026: 7.2 seconds before the visitor had
+     a session, 2 to 4.5 of them the seed's files written one after another,
+     and the sweep ahead of everything. What can run at once now does, and
+     the answer still waits for the sweep. */
+  describe('what the visitor waits for', () => {
+    const expired = (id: string) => ({
+      id,
+      email: `demo-${id.length}-${id}@example.com`,
+      created_at: new Date(Date.now() - DEMO_TTL_MS - 1000).toISOString(),
+    });
+
+    /** Counts calls in flight at once, each held a few milliseconds. */
+    function overlap<T>(answer: T) {
+      const seen = { now: 0, most: 0 };
+      const fn = async () => {
+        seen.most = Math.max(seen.most, ++seen.now);
+        await tick(5);
+        seen.now--;
+        return answer;
+      };
+      return { seen, fn };
+    }
+
+    it('writes every seed file at once, not one after another', async () => {
+      const { seen, fn } = overlap({ data: { path: 'p' }, error: null });
+      storage.upload.mockImplementation(fn);
+
+      await handler(post(), mockResponse());
+
+      expect(seen.most).toBe(DEMO_SEED.length);
+    });
+
+    it('dates the rows in the seed\u2019s order, so the dashboard lists them as before', async () => {
+      // The first file lands last: the order must not be the order of arrival.
+      storage.upload.mockImplementation(async (path: string) => {
+        await tick(path.includes(DEMO_SEED[0]!.name) ? 20 : 1);
+        return { data: { path }, error: null };
+      });
+
+      await handler(post(), mockResponse());
+
+      const rows = table.calls
+        .filter((c) => c.table === 'files' && c.op === 'insert')
+        .map((c) => c.args?.[0] as { name: string; created_at?: string });
+      const dates = DEMO_SEED.map((item) => rows.find((r) => r.name === item.name)?.created_at);
+      expect(dates.every((d) => typeof d === 'string')).toBe(true);
+      expect([...dates].sort()).toEqual(dates);
+      expect(new Set(dates).size).toBe(DEMO_SEED.length);
+    });
+
+    it('makes the account while the sweep is still reading', async () => {
+      const events: string[] = [];
+      admin.listUsers.mockImplementation(async () => {
+        await tick(20);
+        events.push('listed');
+        return { data: { users: [] }, error: null };
+      });
+      admin.createUser.mockImplementation(async () => {
+        events.push('created');
+        return { data: { user: { id: 'user-1' } }, error: null };
+      });
+
+      await handler(post(), mockResponse());
+
+      expect(events).toEqual(['created', 'listed']);
+    });
+
+    it('erases the expired accounts at once', async () => {
+      admin.listUsers.mockResolvedValue({
+        data: { users: [expired('a'), expired('bb'), expired('ccc')] },
+        error: null,
+      });
+      const { seen, fn } = overlap({ data: null, error: null });
+      admin.deleteUser.mockImplementation(fn);
+
+      await handler(post(), mockResponse());
+
+      expect(admin.deleteUser).toHaveBeenCalledTimes(3);
+      expect(seen.most).toBe(3);
+    });
+
+    it('answers only once the sweep is done: nothing is sure to run after the answer', async () => {
+      const events: string[] = [];
+      admin.listUsers.mockResolvedValue({ data: { users: [expired('a')] }, error: null });
+      admin.deleteUser.mockImplementation(async () => {
+        await tick(20);
+        events.push('erased');
+        return { data: null, error: null };
+      });
+      const res = mockResponse();
+      const json = res.json.bind(res);
+      res.json = (payload: unknown) => {
+        events.push('answered');
+        return json(payload);
+      };
+
+      await handler(post(), res);
+
+      expect(res.statusCode).toBe(201);
+      expect(events).toEqual(['erased', 'answered']);
+    });
+
+    it('asks for the account again when the sweep freed a place it was refused for', async () => {
+      table.demoCount = DEMO_LIVE_LIMIT;
+      admin.listUsers.mockImplementation(async () => {
+        await tick(10);
+        return { data: { users: [expired('a')] }, error: null };
+      });
+      admin.createUser
+        .mockResolvedValueOnce({
+          data: null,
+          error: { message: 'Database error creating new user' },
+        })
+        .mockResolvedValueOnce({ data: { user: { id: 'user-2' } }, error: null });
+
+      const res = mockResponse();
+      await handler(post(), res);
+
+      expect(res.statusCode).toBe(201);
+      expect(admin.deleteUser).toHaveBeenCalledWith('a');
+      expect(admin.createUser).toHaveBeenCalledTimes(2);
+      // The place came from the sweep: nothing younger was taken for it.
+      expect(table.calls.some((c) => c.op === 'oldest')).toBe(false);
     });
   });
 });
