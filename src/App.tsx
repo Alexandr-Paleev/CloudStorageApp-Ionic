@@ -13,6 +13,7 @@ import { useHotjarStateChange } from './analytics/hotjar';
 import { NEW_PASSWORD_PATH } from './utils/password-reset.utils';
 import { CONSENT_PATH } from './utils/pending-consent';
 import { lazyPage } from './utils/lazy-page';
+import { loadDashboard } from './pages/load-dashboard';
 /* Not lazy, unlike every other page. It is the page a new visitor sees
    first, and a lazy page is fetched only once the app has started: one more
    round trip, after all the others, before the page that matters most draws
@@ -42,7 +43,7 @@ setupIonicReact();
 
 // Lazy-loaded pages for code-splitting. A tab opened before a deploy asks for
 // chunks the deploy removed: see utils/lazy-page.ts for what happens then.
-const Dashboard = lazyPage(() => import('./pages/Dashboard'));
+const Dashboard = lazyPage(loadDashboard);
 const Upload = lazyPage(() => import('./pages/Upload'));
 const FileView = lazyPage(() => import('./pages/FileView'));
 const Ask = lazyPage(() => import('./pages/Ask'));

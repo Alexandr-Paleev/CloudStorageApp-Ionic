@@ -19,6 +19,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { authService } from '../services/auth.service';
 import demoService from '../services/demo.service';
+import { loadDashboard } from './load-dashboard';
 import { env } from '../env';
 import { setStatusBarForDarkBackground, syncStatusBarStyle } from '../native/shell';
 import './Login.css';
@@ -84,6 +85,10 @@ const Login: React.FC = () => {
   const handleDemo = async () => {
     setError('');
     setDemoLoading(true);
+    /* Fetched while the server makes the account rather than after it: the
+       dashboard is where this lands. Nothing waits on it, and a failure is
+       the route's to handle, as it would be without this. */
+    void loadDashboard().catch(() => undefined);
     try {
       await demoService.start();
       navigate('/dashboard');

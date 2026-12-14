@@ -10,6 +10,21 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Changed
+
+- **The demo opens sooner.** Measured on production on 14.12.2026, the demo
+  button took 11.4 seconds to reach the dashboard, 7.2 of them the server
+  making the account. Its own rows dated where those went: 1.7 seconds to the
+  account, then the seed's seven files written one after another, 2 to 4.5
+  seconds in each of the thirteen demo sessions then in the database. The
+  files are now written at once, each row dated in the seed's order so the
+  dashboard lists them as before; the seed's index is fetched while the
+  account is made; and yesterday's demo accounts are erased while it is
+  made, all at once, rather than one after another before it. The answer
+  still waits for them, since nothing is sure to run after it. And the
+  dashboard's code is fetched from the moment the button is pressed, not
+  once the account arrives.
+
 ## [4.25.0] — 2026-12-14
 
 ### Added
