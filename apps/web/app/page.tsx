@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { formatStorage } from '@cloud-storage/core/format';
 import { TIER_LIMITS } from '@cloud-storage/core/tiers';
 import { APP_ORIGIN, REPOSITORY_URL } from '../lib/site';
+import { DemoVideo } from './demo-video';
+import demo from './demo.module.css';
 import styles from './page.module.css';
 
 export const metadata: Metadata = {
@@ -81,22 +83,36 @@ export default function HomePage() {
           the sign-in buttons, opens one. It is a real account, seeded with a few files you can ask
           questions of, and deleted after 24 hours.
         </p>
-        <figure className={styles.demo}>
-          {/* Fetched only when played, so the page does not wait for it; the poster is the
-              answer it ends on. */}
-          <video
-            src="/demo.mp4"
-            poster="/demo-poster.jpg"
-            width={390}
-            height={844}
-            controls
-            muted
-            playsInline
-            preload="none"
-          />
+        <figure className={demo.demo}>
+          {/* A laptop's recording in a browser's window, a phone's in a phone's; the
+              styles show the one that fits the window. Fetched only when played, so
+              the page does not wait for either; each poster is the answer it ends on. */}
+          <div className={demo.window}>
+            <div className={demo.windowBar} aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </div>
+            <DemoVideo
+              src="/demo-desktop.mp4"
+              poster="/demo-desktop-poster.jpg"
+              width={1024}
+              height={640}
+              length="24 s"
+            />
+          </div>
+          <div className={demo.phone}>
+            <DemoVideo
+              src="/demo.mp4"
+              poster="/demo-poster.jpg"
+              width={390}
+              height={844}
+              length="23 s"
+            />
+          </div>
           <figcaption>
-            The demo in 21 seconds, recorded on production: from this page to an answer, and the
-            piece of the lease it cites.
+            The demo as it ran on production: from this page to an answer, and the piece of the
+            lease it cites.
           </figcaption>
         </figure>
       </section>

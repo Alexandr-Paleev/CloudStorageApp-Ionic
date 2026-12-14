@@ -139,17 +139,22 @@ async function asACrawler() {
   );
   expect(policy.includes("frame-ancestors 'none'"), 'the policy is not the one in next.config.ts');
 
-  /* The recording of the demo is the site's own file, and nothing in the
-     policy stops a page playing it: with no media-src, default-src decides.
-     Playwright's Chromium cannot decode H.264, so this is asked of the
-     server and the policy rather than of a player. */
-  expect(html.includes('src="/demo.mp4"'), 'the recording of the demo is not on the page');
-  const video = await fetch(`${origin}/demo.mp4`);
-  await video.body?.cancel();
-  expect(
-    video.status === 200 && video.headers.get('content-type') === 'video/mp4',
-    `/demo.mp4 answered ${video.status}, ${video.headers.get('content-type')}`
-  );
+  /* The recordings of the demo, a laptop's and a phone's, are the site's own
+     files, and nothing in the policy stops a page playing them: with no
+     media-src, default-src decides. Playwright's Chromium cannot decode
+     H.264, so this is asked of the server and the policy rather than of a
+     player. The button over each poster is a link to its file in the HTML,
+     so that without JavaScript the browser still plays it. */
+  for (const file of ['/demo-desktop.mp4', '/demo.mp4']) {
+    expect(html.includes(`src="${file}"`), `the recording ${file} is not on the page`);
+    expect(html.includes(`href="${file}"`), `nothing plays ${file} without JavaScript`);
+    const video = await fetch(`${origin}${file}`);
+    await video.body?.cancel();
+    expect(
+      video.status === 200 && video.headers.get('content-type') === 'video/mp4',
+      `${file} answered ${video.status}, ${video.headers.get('content-type')}`
+    );
+  }
   expect(
     !policy.includes('media-src') && policy.includes("default-src 'self'"),
     'the policy may not let the page play the recording of the demo'
