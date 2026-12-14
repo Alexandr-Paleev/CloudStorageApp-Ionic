@@ -333,6 +333,18 @@ export async function submitUpload(page: Page, name: string, folderId?: string):
  */
 export const UPLOAD_LANDS = { timeout: 20_000 };
 
+/**
+ * How long a page is given for its first answers from the database, where an
+ * assertion waits on them.
+ *
+ * Five seconds was not always enough here either. Twice the page was drawn
+ * and signed in, and its data still loading, when they ran out: /pricing
+ * behind "Loading plans" in run 48013000623 (08.12.2026), a folder's page with
+ * its path and files in run 49205025318 (14.12.2026). Both passed on the
+ * retry. The database is the live project, reached from a hosted runner.
+ */
+export const FIRST_LOAD = { timeout: 15_000 };
+
 /** Submits and waits for the file to land, returning the id the app gave it. */
 export async function uploadFile(page: Page, name: string): Promise<string> {
   await submitUpload(page, name);
