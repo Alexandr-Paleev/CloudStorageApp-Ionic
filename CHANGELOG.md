@@ -28,6 +28,20 @@ reasoning behind the larger decisions lives in
   theirs. And the dashboard's code is fetched from the moment the button is
   pressed, not once the account arrives.
 
+### Fixed
+
+- **A full demo could answer 500 with a place free.** Refused a demo account
+  because the demo was full, a visitor whose own sweep found nothing to erase
+  was asked whether the demo was still full, and if another request had
+  freed a place meanwhile, the answer was no, so nothing was tried again and
+  the visitor got a server error, reported to Sentry as one. The account is
+  now asked for once more whenever the demo is no longer full.
+- **Two sweeps of the same expired account reported a failure.** Two demo
+  requests close together pick the same expired account; the second found
+  the user already deleted, and a warning went to Sentry. An account erase
+  now counts a user that is already gone as deleted, as it counts a Stripe
+  customer already deleted.
+
 ## [4.25.0] — 2026-12-14
 
 ### Added
