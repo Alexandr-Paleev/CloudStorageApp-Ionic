@@ -18,12 +18,15 @@ reasoning behind the larger decisions lives in
   account, then the seed's seven files written one after another, 2 to 4.5
   seconds in each of the thirteen demo sessions then in the database. The
   files are now written at once, each row dated in the seed's order so the
-  dashboard lists them as before; the seed's index is fetched while the
-  account is made; and yesterday's demo accounts are erased while it is
-  made, all at once, rather than one after another before it. The answer
-  still waits for them, since nothing is sure to run after it. And the
-  dashboard's code is fetched from the moment the button is pressed, not
-  once the account arrives.
+  dashboard lists them as before; and the seed's index is fetched while the
+  account is made. Yesterday's demo accounts, which went one after another
+  before the account, now go after the answer, all at once, under Vercel's
+  `waitUntil` (`@vercel/functions`, a new dependency), which keeps the
+  function alive until they are gone: run beside the visitor's own work, a
+  session that erased some took as long as one that erased none. A
+  visitor refused a place still waits for them, since what they free is
+  theirs. And the dashboard's code is fetched from the moment the button is
+  pressed, not once the account arrives.
 
 ## [4.25.0] — 2026-12-14
 
