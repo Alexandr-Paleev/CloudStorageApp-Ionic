@@ -788,6 +788,24 @@ describe('POST /api/demo/session', () => {
       });
     });
 
+    /* Another request's sweep, after its answer, can free a place between
+       this one's refusal and its count: this request's own sweep then finds
+       nothing to erase, and it answered 500 with a place free. */
+    it('asks again when a place came free after the refusal, by another request', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      table.demoCount = DEMO_LIVE_LIMIT - 1;
+      admin.createUser
+        .mockResolvedValueOnce(FULL)
+        .mockResolvedValue({ data: { user: { id: 'user-2' } }, error: null });
+
+      const res = mockResponse();
+      await handler(post(), res);
+
+      expect(res.statusCode).toBe(201);
+      expect(admin.createUser).toHaveBeenCalledTimes(2);
+      expect(report).not.toHaveBeenCalled();
+    });
+
     it('says the demo is full when another visitor took the place it made', async () => {
       table.oldest = { id: 'demo-old', created_at: minutesAgo(120) };
       admin.createUser.mockResolvedValue(FULL);

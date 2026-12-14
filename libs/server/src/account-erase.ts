@@ -152,6 +152,9 @@ async function eraseFolder(supabase: SupabaseClient, folder: string, depth = 0):
  * unreachable — the rows and the login go regardless, and what could not be
  * reached is reported so it can be swept later. A failure to delete the *user*
  * is different, and does throw: that is the part the request was actually for.
+ * A user already gone is not a failure, as a customer already deleted is not:
+ * two demo sweeps that run together pick the same expired account, and the
+ * second found it erased.
  */
 export async function eraseAccount(userId: string, deps: EraseDeps): Promise<EraseResult> {
   const { supabase, eraseR2, eraseCloudinary, closeBilling } = deps;
@@ -213,7 +216,13 @@ export async function eraseAccount(userId: string, deps: EraseDeps): Promise<Era
   if (foldersError) throw new Error(`Failed to delete folders: ${foldersError.message}`);
 
   const { error: userError } = await supabase.auth.admin.deleteUser(userId);
-  if (userError) throw new Error(`Failed to delete the account: ${userError.message}`);
+  /* What Supabase Auth answers for an id it has no user for: `user_not_found`,
+     read from the production project on 14.12.2026 by asking for a random
+     id. Deleting goes through the same lookup (`loadUser` in supabase/auth's
+     admin routes), which answers before anything is deleted. */
+  if (userError && userError.code !== 'user_not_found') {
+    throw new Error(`Failed to delete the account: ${userError.message}`);
+  }
 
   return { failures };
 }

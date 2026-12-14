@@ -156,6 +156,25 @@ describe('eraseAccount', () => {
     );
   });
 
+  /* Two demo sweeps that run together pick the same expired account: the
+     second one's deletion found the user gone, and reported a failure. */
+  it('counts a user that is already gone as deleted', async () => {
+    const client = {
+      ...s.client,
+      auth: {
+        admin: {
+          deleteUser: vi.fn(async () => ({
+            error: { status: 404, code: 'user_not_found', message: 'User not found' },
+          })),
+        },
+      },
+    };
+
+    await expect(eraseAccount(USER, { supabase: client as never })).resolves.toEqual({
+      failures: [],
+    });
+  });
+
   it('keeps listing until a page comes back short', async () => {
     const pages = [
       { data: Array.from({ length: 100 }, (_, i) => ({ name: `f${i}` })), error: null },

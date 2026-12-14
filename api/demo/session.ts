@@ -401,9 +401,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     /* Full, the limit doing its job. The oldest demo account, once it is an
        hour old, makes room, and the account is asked for once more. Never
        while this request's sweep runs: a refusal has waited for it above, so
-       the two cannot pick the same account. */
-    if ((createError || !created?.user) && (await demoIsFull()) && (await makeRoom())) {
-      ({ data: created, error: createError } = await create());
+       the two cannot pick the same account.
+       Not full: a place went between the refusal and this count, to another
+       request's sweep or to an account deleted, or the refusal was not the
+       limit's. Asked once more too: this answered 500 with a place free. */
+    if (createError || !created?.user) {
+      if (!(await demoIsFull()) || (await makeRoom())) {
+        ({ data: created, error: createError } = await create());
+      }
     }
 
     if (createError || !created?.user) {
