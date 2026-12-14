@@ -82,9 +82,22 @@ export default function HomePage() {
           questions of, and deleted after 24 hours.
         </p>
         <figure className={styles.demo}>
-          {/* Fetched only when played, so the page does not wait for it; the poster is the
-              answer it ends on. */}
+          {/* A laptop's recording and a phone's; the styles show the one that fits the
+              window. Fetched only when played, so the page does not wait for either; each
+              poster is the answer it ends on. */}
           <video
+            className={styles.demoDesktop}
+            src="/demo-desktop.mp4"
+            poster="/demo-desktop-poster.jpg"
+            width={1280}
+            height={800}
+            controls
+            muted
+            playsInline
+            preload="none"
+          />
+          <video
+            className={styles.demoPhone}
             src="/demo.mp4"
             poster="/demo-poster.jpg"
             width={390}
@@ -95,8 +108,8 @@ export default function HomePage() {
             preload="none"
           />
           <figcaption>
-            The demo in 21 seconds, recorded on production: from this page to an answer, and the
-            piece of the lease it cites.
+            The demo as it ran on production: from this page to an answer, and the piece of the
+            lease it cites.
           </figcaption>
         </figure>
       </section>
