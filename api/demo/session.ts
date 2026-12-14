@@ -207,7 +207,7 @@ async function makeRoom(): Promise<boolean> {
  * the index: a file without its row is offered as not indexed, nothing worse.
  *
  * Every file at once. One after another they cost the visitor 2 to 4.5 seconds
- * (the thirteen demo sessions of 13–14.12.2026, read from their rows), most of
+ * (the demo sessions of 13–14.12.2026, read from their rows), most of
  * the wait for a demo. The index is the caller's, fetched while the account
  * was being made.
  */
@@ -426,8 +426,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const session = await signIn(email, password);
 
-    // The only record that a demo was opened (migrations/033). Never throws.
-    await countDemo('opened');
+    /* The only record that a demo was opened (migrations/033). Never throws.
+       Not awaited: the visitor waited a round trip to the database for it.
+       Handed to waitUntil, as the sweep is, so it is written all the same. */
+    waitUntil(countDemo('opened'));
 
     return res.status(201).json({
       access_token: session.access_token,

@@ -10,6 +10,16 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Changed
+
+- **The demo's day count no longer holds the visitor.** Writing it
+  (migrations/033) cost a round trip to the database before the answer, in a
+  demo session and in each demo question. A session now hands it to
+  `waitUntil` and answers at once; a question writes it beside the search
+  and waits for it before the first line of the answer, so that nothing is
+  left running when the answer ends. The AI function takes no `waitUntil`:
+  its package would add to the cold start of every action there.
+
 ## [4.25.1] — 2026-12-14
 
 ### Changed

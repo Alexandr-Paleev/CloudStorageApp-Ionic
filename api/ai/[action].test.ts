@@ -1131,6 +1131,53 @@ describe('ask (ADR 0019)', () => {
     expect(rpc).not.toHaveBeenCalledWith('count_demo', expect.anything());
   });
 
+  /* Awaited before the search, the count cost every demo question a round
+     trip to the database. Beside it now, and slowed here: written before the
+     first line all the same, and before a failed search is answered, since a
+     promise still running when the answer ends may never finish. */
+  describe('the count of a demo question', () => {
+    const DEMO = 'demo-1700000000-ab12@example.com';
+    let events: string[];
+
+    beforeEach(() => {
+      vi.stubEnv('VERCEL_ENV', 'production');
+      events = [];
+      rpc.mockImplementation(async (name: string) => {
+        if (name === 'count_demo') {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          events.push('counted');
+        }
+        return { data: 'ok', error: null };
+      });
+    });
+
+    it('runs beside the search, and is done before the first line is written', async () => {
+      callerRpc.mockResolvedValue({ data: PIECES, error: null });
+      embed.mockImplementation(async () => {
+        events.push('embedded');
+        return VECTOR;
+      });
+      const res = mockResponse();
+      const write = res.write.bind(res);
+      res.write = (chunk: string) => {
+        if (!events.includes('written')) events.push('written');
+        return write(chunk);
+      };
+
+      await handler(ask('How much is the rent?', DEMO), res);
+
+      expect(events).toEqual(['embedded', 'counted', 'written']);
+    });
+
+    it('is done before a failed search is answered', async () => {
+      embed.mockRejectedValue(new Error('embedding service down'));
+
+      await handler(ask('How much is the rent?', DEMO), mockResponse());
+
+      expect(events).toEqual(['counted']);
+    });
+  });
+
   it('claims the question, embeds it as a query, and searches as the caller', async () => {
     callerRpc.mockResolvedValue({ data: PIECES, error: null });
 
