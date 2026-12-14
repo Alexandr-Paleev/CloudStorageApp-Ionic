@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions';
 import type { VercelRequest, VercelResponse } from '../../libs/server/src/vercel';
 import { supabase } from '../../libs/server/src/auth';
 import { getAppUrl } from '../../libs/server/src/app-url';
@@ -73,9 +74,10 @@ interface AdminUser {
  * for is the last one. The answer's `nextPage` is not used, because supabase-js
  * reads only the first digit of it: page 12 comes back as page 1.
  *
- * Bounded by DEMO_SWEEP_PAGES, because a visitor is waiting. Newest first means
- * an account expires near the front, so the bound misses one only if two
- * thousand accounts were made in the day it lived.
+ * Bounded by DEMO_SWEEP_PAGES, because the function is held while it reads,
+ * and a visitor refused a place waits for it. Newest first means an account
+ * expires near the front, so the bound misses one only if two thousand
+ * accounts were made in the day it lived.
  */
 async function expiredDemoUsers(): Promise<AdminUser[]> {
   const expired: AdminUser[] = [];
@@ -98,19 +100,22 @@ async function expiredDemoUsers(): Promise<AdminUser[]> {
 /**
  * Removes demo accounts that have aged out, and says how many went.
  *
- * Runs while the new account is made, and the response waits for it: work
- * scheduled after res.json() on a serverless function may never execute, so
- * "clean up later" would mean "never". It used to run before the new account,
- * one account after another, and the visitor waited for the sum. Failures here
- * are swallowed — a visitor should not be turned away because yesterday's
- * rubbish would not go.
+ * Runs once the visitor has the answer, under waitUntil, which keeps the
+ * function alive until it is done (sixty seconds at most, vercel.json): work
+ * left after res.json() without it may never execute. It used to run before
+ * the new account, then beside it, and the answer waited for it either way.
+ * Beside it, it was not free: on production on 14.12.2026 a session that
+ * erased expired accounts took as long as one that erased none, each step of
+ * its own slower. A visitor refused a place still waits for it, since what it
+ * frees is theirs (see the handler). Failures here are swallowed — a visitor
+ * should not be turned away because yesterday's rubbish would not go.
  */
 async function sweepExpired(): Promise<number> {
   const expired = await expiredDemoUsers();
   const providers = configuredProviders();
 
   /* All at once: each account is its own owner's prefix and rows, and the
-     visitor waits for the slowest rather than for every one in turn. */
+     function is held for the slowest rather than for every one in turn. */
   const erased = await Promise.all(
     expired.map(async (user) => {
       /* The same erase an account deletion runs: every provider by prefix,
@@ -368,10 +373,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     );
   }
 
-  /* Neither needs the account, so neither waits for it: yesterday's accounts
-     go while this one is made, and the seed's index arrives meanwhile. Every
-     answer below waits for the sweep (see sweepExpired). */
-  const sweeping = sweepExpired().catch(() => 0);
+  /* Yesterday's accounts go after the answer (see sweepExpired), unless a
+     refusal below has swept already. */
+  let swept = false;
 
   try {
     const appUrl = getAppUrl(req);
@@ -384,16 +388,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     let { data: created, error: createError } = await create();
 
-    /* Refused while the sweep was still erasing: the places it freed are
-       this visitor's, so the account is asked for again once it is done. */
-    if ((createError || !created?.user) && (await sweeping) > 0) {
-      ({ data: created, error: createError } = await create());
+    /* Refused: the places the sweep frees are this visitor's, so it runs
+       now rather than after the answer, and the account is asked for again
+       if it freed one. */
+    if (createError || !created?.user) {
+      swept = true;
+      if ((await sweepExpired().catch(() => 0)) > 0) {
+        ({ data: created, error: createError } = await create());
+      }
     }
 
     /* Full, the limit doing its job. The oldest demo account, once it is an
        hour old, makes room, and the account is asked for once more. Never
-       while the sweep runs: a refusal has waited for it above, so the two
-       cannot pick the same account. */
+       while this request's sweep runs: a refusal has waited for it above, so
+       the two cannot pick the same account. */
     if ((createError || !created?.user) && (await demoIsFull()) && (await makeRoom())) {
       ({ data: created, error: createError } = await create());
     }
@@ -402,7 +410,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       /* Not reported: a full demo is the limit doing its job, and a place
          frees up once an account is an hour old. */
       if (await demoIsFull()) {
-        await sweeping;
         return res.status(503).json({
           message: 'The demo is full right now. Try again later, or create an account.',
         });
@@ -417,7 +424,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // The only record that a demo was opened (migrations/033). Never throws.
     await countDemo('opened');
 
-    await sweeping;
     return res.status(201).json({
       access_token: session.access_token,
       refresh_token: session.refresh_token,
@@ -427,7 +433,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const message = error instanceof Error ? error.message : 'Unknown error';
     console.error('[demo/session]', message);
     await report(error, { route: 'demo/session' });
-    await sweeping;
     return res.status(500).json({ message: 'Could not start a demo session' });
+  } finally {
+    /* The answer is sent by now. Handed over in the same turn, with no await
+       before it, so the function cannot be frozen between the two. */
+    if (!swept) waitUntil(sweepExpired().catch(() => 0));
   }
 }

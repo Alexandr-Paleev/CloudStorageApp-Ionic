@@ -13,8 +13,10 @@ import {
 
 const APP_URL = 'https://app.example';
 
-const { admin, storage, table, providers, report, rpc } = vi.hoisted(() => ({
+const { admin, storage, table, providers, report, rpc, later } = vi.hoisted(() => ({
   report: vi.fn(),
+  /* What the route hands waitUntil, to run once the visitor has the answer. */
+  later: [] as Promise<unknown>[],
   /* The erase forgets the account's AI counters (028), and a served session
      is counted (033). */
   rpc: vi.fn(async (_name: string, _args?: unknown) => ({ data: null, error: null }) as unknown),
@@ -100,7 +102,20 @@ vi.mock('../../libs/server/src/report', () => ({
   report: (...args: unknown[]) => report(...args),
 }));
 
-import handler from './session';
+vi.mock('@vercel/functions', () => ({
+  waitUntil: (promise: Promise<unknown>) => {
+    later.push(promise);
+  },
+}));
+
+import route from './session';
+
+/** The route, and then what it left to run after the answer: the sweep, which
+ *  most tests below read. */
+async function handler(...args: Parameters<typeof route>) {
+  await route(...args);
+  await Promise.all(later.splice(0));
+}
 
 /** Each test uses its own address: the limiter lives in module scope and the
  *  module is imported once, so counts would otherwise leak between tests. */
@@ -136,6 +151,7 @@ function seedableFetch() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  later.length = 0;
   rpc.mockImplementation(async () => ({ data: null, error: null }));
   table.calls = [];
   table.folderId = 'folder-1';
@@ -559,7 +575,7 @@ describe('POST /api/demo/session', () => {
       expect(admin.deleteUser).toHaveBeenCalledTimes(DEMO_SWEEP_LIMIT);
     });
 
-    /* A visitor is waiting while it reads. Newest first, an account expires near
+    /* The function is held while it reads. Newest first, an account expires near
        the front, so the bound costs nothing until two thousand accounts are made
        in a day. */
     it('gives up after DEMO_SWEEP_PAGES full pages', async () => {
@@ -788,7 +804,7 @@ describe('POST /api/demo/session', () => {
   /* Measured on production on 14.12.2026: 7.2 seconds before the visitor had
      a session, 2 to 4.5 of them the seed's files written one after another,
      and the sweep ahead of everything. What can run at once now does, and
-     the answer still waits for the sweep. */
+     the sweep runs after the answer. */
   describe('what the visitor waits for', () => {
     const expired = (id: string) => ({
       id,
@@ -835,23 +851,6 @@ describe('POST /api/demo/session', () => {
       expect(new Set(dates).size).toBe(DEMO_SEED.length);
     });
 
-    it('makes the account while the sweep is still reading', async () => {
-      const events: string[] = [];
-      admin.listUsers.mockImplementation(async () => {
-        await tick(20);
-        events.push('listed');
-        return { data: { users: [] }, error: null };
-      });
-      admin.createUser.mockImplementation(async () => {
-        events.push('created');
-        return { data: { user: { id: 'user-1' } }, error: null };
-      });
-
-      await handler(post(), mockResponse());
-
-      expect(events).toEqual(['created', 'listed']);
-    });
-
     it('erases the expired accounts at once', async () => {
       admin.listUsers.mockResolvedValue({
         data: { users: [expired('a'), expired('bb'), expired('ccc')] },
@@ -866,11 +865,16 @@ describe('POST /api/demo/session', () => {
       expect(seen.most).toBe(3);
     });
 
-    it('answers only once the sweep is done: nothing is sure to run after the answer', async () => {
+    /* Beside the visitor's own work it was not free: the session measured
+       after the first change erased expired accounts and took as long as one
+       that erased none. */
+    it('answers before the sweep reads a single account, and hands it to waitUntil', async () => {
       const events: string[] = [];
-      admin.listUsers.mockResolvedValue({ data: { users: [expired('a')] }, error: null });
+      admin.listUsers.mockImplementation(async () => {
+        events.push('listed');
+        return { data: { users: [expired('a')] }, error: null };
+      });
       admin.deleteUser.mockImplementation(async () => {
-        await tick(20);
         events.push('erased');
         return { data: null, error: null };
       });
@@ -881,10 +885,49 @@ describe('POST /api/demo/session', () => {
         return json(payload);
       };
 
-      await handler(post(), res);
+      await route(post(), res);
 
       expect(res.statusCode).toBe(201);
-      expect(events).toEqual(['erased', 'answered']);
+      expect(events).toEqual(['answered', 'listed']);
+      expect(later).toHaveLength(1);
+
+      await Promise.all(later);
+      expect(events).toEqual(['answered', 'listed', 'erased']);
+    });
+
+    it.each([
+      [
+        'the account cannot be signed in',
+        () => {
+          vi.stubGlobal(
+            'fetch',
+            vi.fn(async (input: string | URL) =>
+              String(input).startsWith(`${APP_URL}/demo/`)
+                ? ({ ok: false } as Response)
+                : ({
+                    ok: true,
+                    json: async () => ({ error: 'invalid_grant' }),
+                  } as unknown as Response)
+            )
+          );
+        },
+      ],
+      [
+        'the address is not this deployment\u2019s and none is set',
+        () => {
+          delete process.env.VERCEL_PROJECT_PRODUCTION_URL;
+        },
+      ],
+    ])('sweeps after the answer when %s too', async (_case, arrange) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      arrange();
+      admin.listUsers.mockResolvedValue({ data: { users: [expired('a')] }, error: null });
+
+      const res = mockResponse();
+      await handler(post(), res);
+
+      expect(res.statusCode).toBe(500);
+      expect(admin.deleteUser).toHaveBeenCalledWith('a');
     });
 
     it('asks for the account again when the sweep freed a place it was refused for', async () => {
@@ -908,6 +951,21 @@ describe('POST /api/demo/session', () => {
       expect(admin.createUser).toHaveBeenCalledTimes(2);
       // The place came from the sweep: nothing younger was taken for it.
       expect(table.calls.some((c) => c.op === 'oldest')).toBe(false);
+    });
+
+    it('sweeps once when a refusal has swept already, the full demo\u2019s answer included', async () => {
+      table.demoCount = DEMO_LIVE_LIMIT;
+      admin.createUser.mockResolvedValue({
+        data: null,
+        error: { message: 'Database error creating new user' },
+      });
+
+      const res = mockResponse();
+      await route(post(), res);
+
+      expect(res.statusCode).toBe(503);
+      expect(admin.listUsers).toHaveBeenCalledTimes(1);
+      expect(later).toHaveLength(0);
     });
   });
 });
