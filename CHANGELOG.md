@@ -10,13 +10,15 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.1] — 2026-12-14
+
 ### Changed
 
 - **The demo opens sooner.** Measured on production on 14.12.2026, the demo
   button took 11.4 seconds to reach the dashboard, 7.2 of them the server
   making the account. Its own rows dated where those went: 1.7 seconds to the
   account, then the seed's seven files written one after another, 2 to 4.5
-  seconds in each of the thirteen demo sessions then in the database. The
+  seconds in each demo session then in the database. The
   files are now written at once, each row dated in the seed's order so the
   dashboard lists them as before; and the seed's index is fetched while the
   account is made. Yesterday's demo accounts, which went one after another
@@ -26,7 +28,10 @@ reasoning behind the larger decisions lives in
   session that erased some took as long as one that erased none. A
   visitor refused a place still waits for them, since what they free is
   theirs. And the dashboard's code is fetched from the moment the button is
-  pressed, not once the account arrives.
+  pressed, not once the account arrives. Measured the same way once all of
+  this was on production, at 08:43 UTC the same day: 6.95 seconds to the
+  dashboard, 4.2 of them the server's, and the two demo accounts then a day
+  old gone five seconds after the session, with nothing of theirs left.
 
 ### Fixed
 
@@ -3656,7 +3661,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.0...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.1...HEAD
+[4.25.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.0...v4.25.1
 [4.25.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.24.0...v4.25.0
 [4.24.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.23.0...v4.24.0
 [4.23.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.22.0...v4.23.0
