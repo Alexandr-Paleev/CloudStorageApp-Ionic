@@ -21,10 +21,11 @@ reasoning behind the larger decisions lives in
   the frame of a browser's window and no wider than the 1024 pixels it was
   recorded in, so its text is the app's own size; the phone's in a narrow
   one, in a phone's frame. Each shows the answer it ends on and one button
-  that plays it, and neither is fetched until then. The README shows the
-  laptop's poster and links to both. The wait while the demo account is
-  made, about twelve seconds, and the browser's way from the site to the app
-  are cut out.
+  that plays it, and the button comes back at the end, to watch it again;
+  neither is fetched until it is played. The README shows the laptop's
+  poster and links to both. The wait while the demo account is made, about
+  twelve seconds, and the browser's way from the site to the app are cut
+  out.
 
 ### Changed
 
