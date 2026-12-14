@@ -1,4 +1,4 @@
-import { test, expect, env, supabaseReady } from './fixtures';
+import { test, expect, env, supabaseReady, FIRST_LOAD } from './fixtures';
 
 /**
  * Guards the only permanent route into billing.
@@ -27,12 +27,14 @@ test.describe('Billing entry point', () => {
     await link.click();
 
     await expect(page).toHaveURL(/\/pricing$/);
-    await expect(page.locator('.pricing-heading')).toContainText('Choose your plan');
+    // The plans wait for the profile, the page's first answer from the database.
+    await expect(page.locator('.pricing-heading')).toContainText('Choose your plan', FIRST_LOAD);
   });
 
   test('a free user is offered the upgrade on the plans page', async ({ page }) => {
     await page.goto('/pricing');
 
-    await expect(page.locator('ion-button.premium-button')).toContainText('Upgrade to Pro');
+    const upgrade = page.locator('ion-button.premium-button');
+    await expect(upgrade).toContainText('Upgrade to Pro', FIRST_LOAD);
   });
 });

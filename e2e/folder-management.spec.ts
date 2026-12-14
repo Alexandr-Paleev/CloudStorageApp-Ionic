@@ -1,4 +1,4 @@
-import { test, expect, seedFile, seedFolder, supabaseReady } from './fixtures';
+import { test, expect, seedFile, seedFolder, supabaseReady, FIRST_LOAD } from './fixtures';
 
 /**
  * Moving through folders, and managing them from the interface.
@@ -9,6 +9,11 @@ import { test, expect, seedFile, seedFolder, supabaseReady } from './fixtures';
  */
 test.describe('Folders, from the inside', () => {
   test.skip(!supabaseReady, 'needs Supabase credentials in .env');
+
+  /* The two waits on the network below, fifteen seconds for the first load
+     and twenty for the deletion, would between them spend Playwright's
+     default thirty for the whole test, its accounts and seeding included. */
+  test.describe.configure({ timeout: 60_000 });
 
   test('walks a nested path, renames a folder and deletes one with its contents', async ({
     page,
@@ -21,11 +26,13 @@ test.describe('Folders, from the inside', () => {
     await page.goto(`/dashboard/${invoices}`);
 
     await test.step('the breadcrumb bar shows the whole path', async () => {
+      // The page's first answers from the database: the path and the files.
       const crumbs = page.locator('.folder-breadcrumbs');
-      await expect(crumbs).toContainText('Home');
+      await expect(crumbs).toContainText('Home', FIRST_LOAD);
       await expect(crumbs).toContainText('Work');
       await expect(crumbs).toContainText('Invoices');
-      await expect(page.locator('.file-list-item', { hasText: 'deep-invoice.pdf' })).toBeVisible();
+      const file = page.locator('.file-list-item', { hasText: 'deep-invoice.pdf' });
+      await expect(file).toBeVisible(FIRST_LOAD);
     });
 
     await test.step('back goes one level up, not to the root', async () => {
