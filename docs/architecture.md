@@ -212,8 +212,9 @@ A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.24.0, 4.23.0 and 4.22.0, as CI measured them on
-`main`: neither 4.23.0 nor 4.24.0 changed the app's code or packages, and CI's
+Those are the figures of 4.25.0, 4.24.0, 4.23.0 and 4.22.0, as CI measured
+them on `main`: neither 4.23.0 nor 4.24.0 changed the app's code or packages,
+4.25.0 changed in it only the words of one of the demo's questions, and CI's
 move from Node 22 to 24 moved none of the three. Over 4.21.0's, 4.22.0's first
 load and Ionic chunk are 0.1 kB more and all assets 0.3 kB more.
 The 0.3 kB is the demo's questions and its row on the dashboard (#356), as that
