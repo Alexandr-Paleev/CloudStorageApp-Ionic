@@ -623,6 +623,35 @@ describe('POST /api/demo/session', () => {
     ]);
   });
 
+  /* Awaited, the count cost the visitor a round trip to the database. Slowed
+     here: awaited, it comes before the answer; left to no one, it is still
+     running when what waitUntil holds is done. */
+  it('answers before the count is written, and hands the count to waitUntil', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    const events: string[] = [];
+    rpc.mockImplementation(async (name: string) => {
+      if (name === 'count_demo') {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        events.push('counted');
+      }
+      return { data: null, error: null };
+    });
+    const res = mockResponse();
+    const json = res.json.bind(res);
+    res.json = (payload: unknown) => {
+      events.push('answered');
+      return json(payload);
+    };
+
+    await route(post(), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(events).toEqual(['answered']);
+
+    await Promise.all(later);
+    expect(events).toEqual(['answered', 'counted']);
+  });
+
   it('serves the visitor when the count cannot be written', async () => {
     vi.stubEnv('VERCEL_ENV', 'production');
     rpc.mockImplementation(async (name: string) =>
@@ -907,7 +936,8 @@ describe('POST /api/demo/session', () => {
 
       expect(res.statusCode).toBe(201);
       expect(events).toEqual(['answered', 'listed']);
-      expect(later).toHaveLength(1);
+      // The day's count, then the sweep.
+      expect(later).toHaveLength(2);
 
       await Promise.all(later);
       expect(events).toEqual(['answered', 'listed', 'erased']);

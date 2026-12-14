@@ -651,11 +651,19 @@ async function askQuestion(
   await claimAiCall(userId, 'ask');
 
   /* A demo account's questions are counted nowhere else: the account and its
-     counters go within a day (migrations/033). Never throws. */
-  if (demo) await countDemo('asked');
-
-  const vector = await step('embed', () => backend.embed(text, 'query'));
-  const excerpts = await step('match', () => nearestPieces(req, vector, backend.embeddingModel));
+     counters go within a day (migrations/033). Never throws. Counted beside
+     the search, which used to wait for it, and awaited before the first line
+     is written, whatever the search did: a promise still running when the
+     answer ends may never finish, and this function has no waitUntil (its
+     package would add to the cold start of every action here). */
+  const counting = demo ? countDemo('asked') : undefined;
+  let excerpts: Awaited<ReturnType<typeof nearestPieces>>;
+  try {
+    const vector = await step('embed', () => backend.embed(text, 'query'));
+    excerpts = await step('match', () => nearestPieces(req, vector, backend.embeddingModel));
+  } finally {
+    await counting;
+  }
 
   // Gone while the pieces were found: no model is asked for an answer nobody waits for.
   if (left.signal.aborted) {
