@@ -293,6 +293,22 @@ async function asAVisitor(stub) {
       /^https?:\/\/[^/]+\/login$/.test((await demo.getAttribute('href')) ?? ''),
       'the way into the demo does not lead to the login page'
     );
+    /* The recording's button plays it, and comes back when it has ended, to
+       watch it again, with the keyboard on it. This browser cannot decode
+       H.264, so the end is announced to the player rather than reached. */
+    const within = (wait) => wait.then(Boolean, () => false);
+    await page.getByRole('link', { name: /^Play the demo/ }).click();
+    await page.locator('figure video').first().dispatchEvent('ended');
+    const again = page.getByRole('link', { name: /^Watch again/ });
+    expect(
+      await within(again.waitFor({ timeout: 5000 }).then(() => true)),
+      'nothing offers to watch the recording again at its end'
+    );
+    const onIt = () => document.activeElement?.textContent?.startsWith('Watch again');
+    expect(
+      await within(page.waitForFunction(onIt, null, { timeout: 5000 })),
+      'at the end of the recording the keyboard is not on the button that plays it again'
+    );
     await page.goto(`${origin}/pricing`, { waitUntil: 'networkidle' });
     expect(
       await page.getByRole('heading', { level: 1 }).isVisible(),
