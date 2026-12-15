@@ -340,6 +340,14 @@ export async function sharePageAsAVisitor({ browser, origin, stub, expect, audit
       (await heading()) === 'There is no file behind this link.',
       'the page for a link nobody made does not say so'
     );
+    /* Asked of the browser, after the page has come alive. The HTML had the
+       right title, and the page's own metadata, sent along for the browser,
+       put "A shared file" in its place. */
+    const tab = await page.title();
+    expect(
+      tab.startsWith('No file behind this link · '),
+      `the tab of the page for a link nobody made reads "${tab}"`
+    );
 
     const unexpected = refused.filter(
       (answer) => !answer.includes(stub.origin) && !answer.endsWith(at(TOKENS.missing))

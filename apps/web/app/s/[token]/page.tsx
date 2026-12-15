@@ -55,6 +55,10 @@ export async function generateMetadata(
 ): Promise<Metadata> {
   const { token } = await params;
   const description = await describeLink(token);
+  /* Here as well as in the page. The HTML of a 404 takes the title of
+     `not-found.tsx`, but metadata returned here goes to the browser beside
+     it, and the browser put "A shared file" on the tab in its place. */
+  if (description.state === 'missing') notFound();
 
   const title = titleOf(description);
   const summary =
