@@ -204,21 +204,32 @@ table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 381.3 kB | 385 kB |
-| Largest chunk (Ionic) | 181.0 kB | 185 kB |
-| All assets, route chunks included | 485.7 kB | 490 kB |
+| First load (JS + CSS) | 382.1 kB | 385 kB |
+| Largest chunk (Ionic) | 181.2 kB | 185 kB |
+| All assets, route chunks included | 486.5 kB | 490 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.25.1, 4.25.0, 4.24.0, 4.23.0 and 4.22.0, as CI
-measured them on `main`: neither 4.23.0 nor 4.24.0 changed the app's code or
-packages, 4.25.0 changed in it only the words of one of the demo's questions,
-4.25.1 only that the demo button asks for the dashboard's code as it is
-pressed (its new package, `@vercel/functions`, is the server's), and CI's
-move from Node 22 to 24 moved none of the three. Over 4.21.0's, 4.22.0's
-first load and Ionic chunk are 0.1 kB more and all assets 0.3 kB more.
+Those are the figures of 4.25.2, as CI measured them on `main`: 0.8 kB more
+first load, 0.2 kB more Ionic chunk and 0.8 kB more of all assets than
+4.25.1's, from two of the updates merged on 15.12.2026, as their pull
+requests' runs measured. supabase-js 2.120.0 with TanStack Query 5.108.6
+(#384) is 0.5 kB of the first load and 0.6 kB of all assets; Ionic 9.0.15
+(#379) is the rest, the Ionic chunk's 0.2 kB among it. Vite 8.4.1 (#382)
+moved none of the three, and #377 changed only the functions. A Dependabot
+pull request's run measures 0.2 kB less than `main` on the same code, first
+load and all assets: Dependabot's runs get only Dependabot's secrets, and
+the repository has none, so they build with the placeholders for Supabase's
+address and key, where `main` builds with the real ones. 4.25.1's figures,
+381.3, 181.0 and 485.7 kB, were those of 4.25.0, 4.24.0, 4.23.0 and 4.22.0
+as well: neither 4.23.0 nor 4.24.0 changed the app's code or packages, 4.25.0
+changed in it only the words of one of the demo's questions, 4.25.1 only that
+the demo button asks for the dashboard's code as it is pressed (its new
+package, `@vercel/functions`, is the server's), and CI's move from Node 22 to
+24 moved none of the three. Over 4.21.0's, 4.22.0's first load and Ionic
+chunk are 0.1 kB more and all assets 0.3 kB more.
 The 0.3 kB is the demo's questions and its row on the dashboard (#356), as that
 pull request's run measured; the 0.1 kB came with the updates merged the same
 day, Ionic 9.0.14, React Router 7.18.7 and Vite 8.4.0 among them, and how much
