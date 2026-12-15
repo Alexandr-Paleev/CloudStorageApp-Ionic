@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.2] — 2026-12-15
+
 ### Changed
 
 - **The demo's day count no longer holds the visitor.** Writing it
@@ -19,6 +21,25 @@ reasoning behind the larger decisions lives in
   and waits for it before the first line of the answer, so that nothing is
   left running when the answer ends. The AI function takes no `waitUntil`:
   its package would add to the cold start of every action there.
+
+### Security
+
+- `@ionic/react` 9.0.14 → 9.0.15, with the lockfile Dependabot wrote for it,
+  takes `@stencil/core` 5.0.0-rc.1 out of the production dependencies, and
+  `css-what` 7.0.0 with it: GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and
+  GHSA-9j36-46c5-8qff, fixed in `css-what` 8.1. `@stencil/react-output-target`,
+  which `@ionic/react` depends on, accepts any `@stencil/core` as a peer, and
+  the lockfile had settled it on Stencil 5's release candidate; it is now the
+  4.45.6 that Ionic's own components use. The same lockfile moves
+  `@ts-morph/common`, under the output target's `ts-morph`, from 0.29.0 to
+  0.29.1, and its `minimatch` from 10.2.6 to 11.0.11, past GHSA-g3hv-75wg-m249
+  and GHSA-c859-jr93-m5j4. All of it is code generation and Stencil's
+  compiler, and none of it was in the app's bundle or in the functions:
+  `css-what`'s messages are in no file of the app's build before this update.
+  That is why GitHub's three `css-what` alerts were dismissed on 14.12.2026 as
+  code the app never runs; GitHub now counts them fixed. `npm run audit:prod`
+  finds nothing in 155 production dependencies, where it found 7 moderate in
+  215: the packages these five advisories reach, counted one by one.
 
 ## [4.25.1] — 2026-12-14
 
@@ -3671,7 +3692,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.1...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.2...HEAD
+[4.25.2]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.1...v4.25.2
 [4.25.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.0...v4.25.1
 [4.25.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.24.0...v4.25.0
 [4.24.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.23.0...v4.24.0
