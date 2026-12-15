@@ -27,11 +27,13 @@ export function isPostgrestError(value: unknown): value is PostgrestErrorBody {
   );
 }
 
-/** A schema's refusal: an Error whose message is the list of its issues, as JSON. */
+/** A schema's refusal: an Error whose message is the list of its issues, as JSON.
+ *  The app's schemas are Zod Mini's, which names it `$ZodError`; the full API
+ *  names the same error `ZodError`. */
 function isZodError(value: unknown): value is Error & { issues: { message: string }[] } {
   return (
     value instanceof Error &&
-    value.name === 'ZodError' &&
+    (value.name === '$ZodError' || value.name === 'ZodError') &&
     Array.isArray((value as { issues?: unknown }).issues)
   );
 }

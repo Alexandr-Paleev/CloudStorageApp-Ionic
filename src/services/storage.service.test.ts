@@ -7,7 +7,8 @@ import { withoutSecrets } from '../observability/scrub';
 import { HttpError } from '../utils/http.utils';
 import { GoogleDriveAuthError } from './googledrive-auth.service';
 import { DEFAULT_STORAGE_LIMIT } from '@cloud-storage/core/tiers';
-import { z } from 'zod';
+import '../zod-config';
+import * as z from 'zod/mini';
 
 vi.mock('../providers/ProviderManager', () => ({
   providerManager: {
@@ -147,7 +148,9 @@ describe('uploadFile', () => {
   it('says what the schema said when the row is refused, not its JSON', async () => {
     const r2 = provider();
     vi.mocked(providerManager.selectProvider).mockResolvedValue(r2);
-    const refusal = z.object({ size: z.number().nonnegative() }).safeParse({ size: -1 }).error;
+    const refusal = z.safeParse(z.object({ size: z.number().check(z.nonnegative()) }), {
+      size: -1,
+    }).error;
     vi.mocked(supabaseService.saveFileMetadata).mockRejectedValue(refusal);
 
     await expect(storageService.uploadFile('user-1', file())).rejects.toThrow(

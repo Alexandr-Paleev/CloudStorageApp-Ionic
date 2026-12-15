@@ -1,18 +1,26 @@
 // Before the parse below, which is the first in the app: see zod-config.ts.
 import './zod-config';
-import { z } from 'zod';
+// Mini, not the full API: see zod-config.ts.
+import * as z from 'zod/mini';
+
+/** 'true' or 'false', off when unset. */
+const flag = () =>
+  z.pipe(
+    z._default(z.optional(z.enum(['true', 'false'])), 'false'),
+    z.transform((value) => value === 'true')
+  );
 
 const envSchema = z.object({
   // Supabase - Required
-  VITE_SUPABASE_URL: z.string().url('Invalid Supabase URL'),
-  VITE_SUPABASE_ANON_KEY: z.string().min(1, 'Supabase anon key is required'),
+  VITE_SUPABASE_URL: z.url('Invalid Supabase URL'),
+  VITE_SUPABASE_ANON_KEY: z.string().check(z.minLength(1, 'Supabase anon key is required')),
 
   // Cloudinary - Optional (API key/secret are server-side only, never VITE_)
-  VITE_CLOUDINARY_CLOUD_NAME: z.string().optional(),
-  VITE_CLOUDINARY_DELETE_API_URL: z.string().url().optional(),
+  VITE_CLOUDINARY_CLOUD_NAME: z.optional(z.string()),
+  VITE_CLOUDINARY_DELETE_API_URL: z.optional(z.url()),
 
   // Cloudflare R2 - Optional (credentials are server-side only)
-  VITE_R2_BUCKET_NAME: z.string().optional(),
+  VITE_R2_BUCKET_NAME: z.optional(z.string()),
 
   /**
    * Where the app's own API routes live, for a build whose page is not served
@@ -20,13 +28,13 @@ const envSchema = z.object({
    * shells, where the WebView loads from `capacitor://localhost`. Ignored on
    * the web, where a relative path already reaches them; see utils/api.utils.
    */
-  VITE_API_ORIGIN: z.string().url().optional(),
+  VITE_API_ORIGIN: z.optional(z.url()),
 
   // Google Drive - Optional
-  VITE_GOOGLE_CLIENT_ID: z.string().optional(),
+  VITE_GOOGLE_CLIENT_ID: z.optional(z.string()),
 
   // Sentry - Optional
-  VITE_SENTRY_DSN: z.string().optional(),
+  VITE_SENTRY_DSN: z.optional(z.string()),
 
   /**
    * Which deployment this build is: production, preview or development. Vercel
@@ -36,23 +44,19 @@ const envSchema = z.object({
    * too. The commit's id, which Vercel hands a Vite build as well, is not read:
    * see `given` below.
    */
-  VITE_VERCEL_ENV: z.string().optional(),
+  VITE_VERCEL_ENV: z.optional(z.string()),
 
   // Analytics - Optional
-  VITE_GA4_MEASUREMENT_ID: z.string().optional(),
-  VITE_HOTJAR_SITE_ID: z.string().optional(),
-  VITE_HOTJAR_VERSION: z.coerce.number().optional().default(6),
+  VITE_GA4_MEASUREMENT_ID: z.optional(z.string()),
+  VITE_HOTJAR_SITE_ID: z.optional(z.string()),
+  VITE_HOTJAR_VERSION: z._default(z.optional(z.coerce.number()), 6),
 
   /**
    * Billing is hidden unless the environment actually has Stripe configured.
    * Defaults to off so a deployment without STRIPE_* keys never shows a buy
    * button that would answer with a 500.
    */
-  VITE_BILLING_ENABLED: z
-    .enum(['true', 'false'])
-    .optional()
-    .default('false')
-    .transform((value) => value === 'true'),
+  VITE_BILLING_ENABLED: flag(),
 
   /**
    * Whether this deployment may offer search by meaning.
@@ -64,22 +68,14 @@ const envSchema = z.object({
    * server decides for itself too — `/api/ai/*` answers 501 whatever this
    * says — so a flag left on by mistake is untidy rather than dangerous.
    */
-  VITE_SMART_SEARCH_ENABLED: z
-    .enum(['true', 'false'])
-    .optional()
-    .default('false')
-    .transform((value) => value === 'true'),
+  VITE_SMART_SEARCH_ENABLED: flag(),
 
   /**
    * Set where Stripe runs on test keys. Real cards are declined there, so the
    * plans page has to say so — otherwise the page reads as a live storefront
    * taking money it will never charge.
    */
-  VITE_BILLING_DEMO_MODE: z
-    .enum(['true', 'false'])
-    .optional()
-    .default('false')
-    .transform((value) => value === 'true'),
+  VITE_BILLING_DEMO_MODE: flag(),
 
   /**
    * Shows "Try the demo" on the login page. Off by default, and paired with a
@@ -87,15 +83,11 @@ const envSchema = z.object({
    * client flag alone would only hide the button, not close the route, and a
    * route that creates accounts is not something to leave open by accident.
    */
-  VITE_DEMO_ENABLED: z
-    .enum(['true', 'false'])
-    .optional()
-    .default('false')
-    .transform((value) => value === 'true'),
+  VITE_DEMO_ENABLED: flag(),
 
   // Dropbox - Optional (Pro feature)
-  VITE_DROPBOX_APP_KEY: z.string().optional(),
-  VITE_DROPBOX_REDIRECT_URI: z.string().url().optional(),
+  VITE_DROPBOX_APP_KEY: z.optional(z.string()),
+  VITE_DROPBOX_REDIRECT_URI: z.optional(z.url()),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -142,10 +134,10 @@ const given: Record<keyof z.input<typeof envSchema>, unknown> = {
 
 function parseEnv(): Env {
   try {
-    return envSchema.parse(given);
+    return z.parse(envSchema, given);
   } catch (error) {
     const message =
-      error instanceof z.ZodError
+      error instanceof z.core.$ZodError
         ? error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', ')
         : 'Unknown validation error';
     throw new Error(`Environment configuration error: ${message}`);
