@@ -204,19 +204,25 @@ table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 382.1 kB | 385 kB |
+| First load (JS + CSS) | 367.3 kB | 380 kB |
 | Largest chunk (Ionic) | 181.2 kB | 185 kB |
-| All assets, route chunks included | 486.5 kB | 490 kB |
+| All assets, route chunks included | 471.7 kB | 485 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.25.2, as CI measured them on `main`: 0.8 kB more
-first load, 0.2 kB more Ionic chunk and 0.8 kB more of all assets than
-4.25.1's, from two of the updates merged on 15.12.2026, as their pull
-requests' runs measured. supabase-js 2.120.0 with TanStack Query 5.108.6
-(#384) is 0.5 kB of the first load and 0.6 kB of all assets; Ionic 9.0.15
+Those are the figures of 4.25.3, as CI measured them on `main`: 14.8 kB less
+first load and 14.8 kB less of all assets than 4.25.2's, the Ionic chunk
+unchanged. The app moved to Zod Mini (#388): the full Zod, which cannot be
+tree-shaken, sat in the first load for `src/env.ts` alone, and the budgets
+came down from 385 and 490 to 380 and 485 with it. #388's own run measured
+the same three figures, and #387 changed only the site. 4.25.2's figures,
+382.1, 181.2 and 486.5 kB, were 0.8 kB more first load, 0.2 kB more Ionic
+chunk and 0.8 kB more of all assets than 4.25.1's, from two of the updates
+merged on 15.12.2026, as their pull requests' runs measured. supabase-js
+2.120.0 with TanStack Query 5.108.6 (#384) is 0.5 kB of the first load and
+0.6 kB of all assets; Ionic 9.0.15
 (#379) is the rest, the Ionic chunk's 0.2 kB among it. Vite 8.4.1 (#382)
 moved none of the three, and #377 changed only the functions. A Dependabot
 pull request's run measures 0.2 kB less than `main` on the same code, first

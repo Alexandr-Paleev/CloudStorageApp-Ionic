@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.3] — 2026-12-15
+
 ### Changed
 
 - **The first load is 14.8 kB lighter: the app validates with Zod Mini.**
@@ -18,12 +20,13 @@ reasoning behind the larger decisions lives in
   gzip of the 25.9 in the chunk beside the Sentry facade. `env.ts` and the
   file schemas now use `zod/mini` with English messages, and give the same
   results and the same messages on every case compared. Moving `env.ts` alone
-  made things worse (384.8 kB), because the schemas still needed the full
-  API. First load 382.5 → 367.7 kB, all assets 487.0 → 472.2 kB; the budgets
-  go down to 380 and 485. A refusal from Mini is named `$ZodError`, not
-  `ZodError`, and an upload refused by the schema would again have shown its
-  JSON in a toast: `messageOf` reads both names, and its tests now build the
-  refusal the way the app does.
+  made things 2.3 kB worse, because the schemas still needed the full API.
+  As CI measured it, the first load went from 382.1 to 367.3 kB and all
+  assets from 486.5 to 471.7 kB; the budgets go down to 380 and 485. A
+  refusal from Mini is named `$ZodError`, not `ZodError`, and an upload
+  refused by the schema would again have shown its JSON in a toast:
+  `messageOf` reads both names, and its tests now build the refusal the way
+  the app does.
 
 ### Fixed
 
@@ -3715,7 +3718,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.2...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.3...HEAD
+[4.25.3]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.2...v4.25.3
 [4.25.2]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.1...v4.25.2
 [4.25.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.0...v4.25.1
 [4.25.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.24.0...v4.25.0
