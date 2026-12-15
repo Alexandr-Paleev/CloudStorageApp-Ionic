@@ -1,4 +1,5 @@
 import { supabase } from '../supabase/supabase.config';
+import * as z from 'zod/mini';
 import { FileMetadata, Folder, FileMetadataSchema, FolderSchema } from '../schemas/file.schema';
 import * as Sentry from '../observability/sentry';
 import {
@@ -160,7 +161,7 @@ const supabaseService = {
    * Create a new folder
    */
   async createFolder(folder: Omit<Folder, 'id' | 'created_at'>): Promise<Folder> {
-    const validatedFolder = FolderSchema.omit({ id: true, created_at: true }).parse(folder);
+    const validatedFolder = z.omit(FolderSchema, { id: true, created_at: true }).parse(folder);
 
     const { data, error } = await supabase
       .from('folders')
@@ -180,9 +181,9 @@ const supabaseService = {
    * Save file metadata
    */
   async saveFileMetadata(metadata: Omit<FileMetadata, 'id' | 'created_at'>): Promise<FileMetadata> {
-    const validatedMetadata = FileMetadataSchema.omit({ id: true, created_at: true }).parse(
-      metadata
-    );
+    const validatedMetadata = z
+      .omit(FileMetadataSchema, { id: true, created_at: true })
+      .parse(metadata);
 
     const { data, error } = await supabase
       .from('files')

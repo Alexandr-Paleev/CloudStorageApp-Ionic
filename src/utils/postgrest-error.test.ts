@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { isPostgrestError, messageOf } from './postgrest-error';
 import { failedQuery, refused } from '../test/postgrest';
-import { z } from 'zod';
+import '../zod-config';
+import * as z from 'zod/mini';
+import { z as full } from 'zod';
 
 const RLS = 'new row violates row-level security policy for table "files"';
 
@@ -35,11 +37,18 @@ describe('a failed query, as supabase-js hands it over', () => {
 
 describe('messageOf', () => {
   /* A ZodError's message is its list of issues as JSON, and an upload whose row
-     the schema refused showed that list in a toast as it was. */
+     the schema refused showed that list in a toast as it was. The app's
+     schemas are Zod Mini's, whose error is named $ZodError, not ZodError. */
   it("reads a schema's refusal by its first issue, not its JSON", () => {
-    const refusal = z.object({ size: z.number().nonnegative() }).safeParse({ size: -1 }).error;
+    const schema = z.object({ size: z.number().check(z.nonnegative()) });
 
-    expect(messageOf(refusal)).toBe('Too small: expected number to be >=0');
+    expect(() => schema.parse({ size: -1 })).toThrow();
+    for (const refusal of [
+      schema.safeParse({ size: -1 }).error,
+      full.object({ size: full.number().nonnegative() }).safeParse({ size: -1 }).error,
+    ]) {
+      expect(messageOf(refusal)).toBe('Too small: expected number to be >=0');
+    }
   });
 
   it("reads an Error's message, with a code or without one", () => {

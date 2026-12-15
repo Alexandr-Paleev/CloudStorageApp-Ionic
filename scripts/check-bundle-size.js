@@ -22,7 +22,7 @@ const zlib = require('node:zlib');
 const DIST = path.resolve(__dirname, '..', 'dist');
 
 const BUDGETS = {
-  /* 369.6 kB today, Ionic 177.2 of it.
+  /* 367.7 kB today, Ionic 181.2 of it.
 
      Raised from 420 to 445 for React 19 and Ionic 9, which cost 22.4 kB gzip
      between them: react-dom 19 is 18.4 of it, and Ionic 9's move onto
@@ -31,8 +31,12 @@ const BUDGETS = {
      with them: see the treeshake rule in vite.config.mts. Moved deliberately
      both times, with the figure written down — the check earns its keep by
      making that number appear at the moment someone is in a position to
-     decide whether to pay it. */
-  firstLoad: 385,
+     decide whether to pay it. Lowered to 380 on 2026-12-15, when the app
+     moved to Zod Mini and the full Zod left the first load with 14.8 kB:
+     that keeps 12 kB for what comes next, and fails the full API's return
+     (384.8 measured with it back in schemas/file.schema.ts alone). See
+     src/zod-config.ts. */
+  firstLoad: 380,
 
   /* The largest single chunk, which is and should remain Ionic. A new entry
      here means something else grew into framework territory without anyone
@@ -40,13 +44,14 @@ const BUDGETS = {
      app never renders, and 241.5 on Ionic 8 before that. */
   largestChunk: 185,
 
-  /* Everything under dist/assets, route chunks included: 483.1 kB today.
+  /* Everything under dist/assets, route chunks included: 472.2 kB today.
      Sentry (48.5) sits here rather than in the first load, and this is what
      would catch it quietly moving back. Raised from 480 on 2026-11-25, at
      478.7, for the page that lets an assistant in and the assistants on the
      account page (ADR 0020): 3.7 kB of route chunks, 0.2 kB of the first
-     load. */
-  total: 490,
+     load. Lowered to 485 on 2026-12-15 with Zod Mini, as firstLoad was:
+     489.3 with the full API back in that one module. */
+  total: 485,
 };
 
 function gzipped(file) {

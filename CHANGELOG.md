@@ -10,6 +10,21 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Changed
+
+- **The first load is 14.8 kB lighter: the app validates with Zod Mini.**
+  The full Zod cannot be tree-shaken, and `src/env.ts`, which checks the
+  build's variables at startup, put all of it in the first load: about 24 kB
+  gzip of the 25.9 in the chunk beside the Sentry facade. `env.ts` and the
+  file schemas now use `zod/mini` with English messages, and give the same
+  results and the same messages on every case compared. Moving `env.ts` alone
+  made things worse (384.8 kB), because the schemas still needed the full
+  API. First load 382.5 → 367.7 kB, all assets 487.0 → 472.2 kB; the budgets
+  go down to 380 and 485. A refusal from Mini is named `$ZodError`, not
+  `ZodError`, and an upload refused by the schema would again have shown its
+  JSON in a toast: `messageOf` reads both names, and its tests now build the
+  refusal the way the app does.
+
 ### Fixed
 
 - **The page of a share link nobody made says so on its tab.** Its HTML had
