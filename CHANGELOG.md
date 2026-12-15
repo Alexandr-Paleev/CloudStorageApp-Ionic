@@ -10,6 +10,14 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- **The page of a share link nobody made says so on its tab.** Its HTML had
+  the title "No file behind this link", but the share page's own metadata,
+  which reached the browser beside it, put "A shared file" on the tab once the
+  page came alive. The metadata now answers 404 for such a link, as the page
+  does. The site's smoke test asks the browser for the tab's title.
+
 ## [4.25.2] — 2026-12-15
 
 ### Changed
