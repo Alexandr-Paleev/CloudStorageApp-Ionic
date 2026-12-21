@@ -59,6 +59,9 @@ const SIGNED_URL_TTL = 3600;
    Each account it lets through is swept by a demo opened a day later. */
 const limiter = new RateLimiter(DEMO_RATE_LIMIT, DEMO_RATE_WINDOW_MS);
 
+/** How a sweep that went wrong is reported: a warning, and never the visitor's error. */
+const SWEEP_FAILED = { route: 'demo/sweep', level: 'warning' } as const;
+
 interface AdminUser {
   id: string;
   email?: string;
@@ -87,7 +90,12 @@ async function expiredDemoUsers(): Promise<AdminUser[]> {
       page,
       perPage: DEMO_SWEEP_PAGE_SIZE,
     });
-    if (error || !data) break;
+    if (error || !data) {
+      /* Said here because the sweep swallows it: a sweep that cannot list
+         erases nothing, day after day, and nothing else would show it. */
+      await report(error ?? new Error('listUsers answered with no data'), SWEEP_FAILED);
+      break;
+    }
 
     const users = data.users as AdminUser[];
     expired.push(...users.filter((u) => isExpiredDemoUser(u)));
@@ -95,6 +103,12 @@ async function expiredDemoUsers(): Promise<AdminUser[]> {
   }
 
   return expired.slice(0, DEMO_SWEEP_LIMIT);
+}
+
+/** A sweep that threw: nothing erased, and said so. */
+async function sweepFailed(error: unknown): Promise<number> {
+  await report(error, SWEEP_FAILED);
+  return 0;
 }
 
 /**
@@ -108,7 +122,9 @@ async function expiredDemoUsers(): Promise<AdminUser[]> {
  * erased expired accounts took as long as one that erased none, each step of
  * its own slower. A visitor refused a place still waits for it, since what it
  * frees is theirs (see the handler). Failures here are swallowed — a visitor
- * should not be turned away because yesterday's rubbish would not go.
+ * should not be turned away because yesterday's rubbish would not go — and
+ * reported as warnings: a sweep that fails in silence is found only once the
+ * demo is full.
  */
 async function sweepExpired(): Promise<number> {
   const expired = await expiredDemoUsers();
@@ -132,7 +148,7 @@ async function sweepExpired(): Promise<number> {
         return true;
       } catch (error) {
         console.error(`[demo/session] sweep could not erase ${user.id}:`, error);
-        await report(error, { route: 'demo/sweep', userId: user.id, level: 'warning' });
+        await report(error, { ...SWEEP_FAILED, userId: user.id });
         return false;
       }
     })
@@ -166,8 +182,9 @@ async function demoIsFull(): Promise<boolean> {
  * Read from `profiles`, the rows migrations/019 counts, by the whole demo
  * address, as the sweep reads accounts: nothing but a demo account can be
  * taken. Two visitors who find the demo full together can pick the same
- * one; the second erase fails, is reported, and its visitor is told the demo
- * is full.
+ * one. The second erase finds it gone, which eraseAccount counts as done, so
+ * both ask for an account once more: one gets the place, and the other is
+ * refused and told the demo is full.
  */
 async function makeRoom(): Promise<boolean> {
   const { data, error } = await supabase
@@ -393,7 +410,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
        if it freed one. */
     if (createError || !created?.user) {
       swept = true;
-      if ((await sweepExpired().catch(() => 0)) > 0) {
+      if ((await sweepExpired().catch(sweepFailed)) > 0) {
         ({ data: created, error: createError } = await create());
       }
     }
@@ -444,6 +461,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } finally {
     /* The answer is sent by now. Handed over in the same turn, with no await
        before it, so the function cannot be frozen between the two. */
-    if (!swept) waitUntil(sweepExpired().catch(() => 0));
+    if (!swept) waitUntil(sweepExpired().catch(sweepFailed));
   }
 }

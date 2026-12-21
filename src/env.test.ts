@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import source from './env.ts?raw';
 
 /**
@@ -31,5 +31,24 @@ describe('the list of variables env.ts hands to its schema', () => {
       (line) => !/^(VITE_[A-Z0-9_]+): import\.meta\.env\.\1,$/.test(line)
     );
     expect(misread).toEqual([]);
+  });
+});
+
+/* What a build with a wrong variable stops on. The check reads Zod Mini's
+   error (`$ZodError`); one that missed it would say "Unknown validation
+   error" and leave the variable to be guessed. */
+describe('a build whose variables are wrong', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  it('names the variable and what is wrong with it', async () => {
+    vi.stubEnv('VITE_SUPABASE_URL', 'not an address');
+    vi.resetModules();
+
+    await expect(import('./env')).rejects.toThrow(
+      'Environment configuration error: VITE_SUPABASE_URL: Invalid Supabase URL'
+    );
   });
 });
