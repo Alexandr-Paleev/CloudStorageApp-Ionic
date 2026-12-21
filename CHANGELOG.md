@@ -10,6 +10,15 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- **A demo sweep that fails now says so.** Expired demo accounts are erased
+  after the visitor has the answer, and a failure there is swallowed, so that
+  nobody is turned away for yesterday's accounts. It was swallowed in silence:
+  a sweep the admin API refused to list for would have erased nothing, every
+  time, and told no one until the demo was full. Nothing shows it happened.
+  It is now a warning in Sentry, and the visitor is served as before.
+
 ## [4.25.3] — 2026-12-15
 
 ### Changed

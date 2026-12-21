@@ -670,13 +670,33 @@ describe('POST /api/demo/session', () => {
     });
   });
 
-  it('serves the visitor even when the sweep fails', async () => {
+  /* Swallowed, so that the visitor is served, but not in silence: a sweep
+     that cannot list the accounts erases nothing, day after day, and the
+     first sign would otherwise be a full demo. */
+  it('serves the visitor even when the sweep fails, and reports it', async () => {
     admin.listUsers.mockRejectedValue(new Error('admin API down'));
 
     const res = mockResponse();
     await handler(post(), res);
 
     expect(res.statusCode).toBe(201);
+    expect(report).toHaveBeenCalledWith(expect.any(Error), {
+      route: 'demo/sweep',
+      level: 'warning',
+    });
+  });
+
+  it('reports a sweep the admin API refuses to list for', async () => {
+    admin.listUsers.mockResolvedValue({ data: { users: [] }, error: new Error('not allowed') });
+
+    const res = mockResponse();
+    await handler(post(), res);
+
+    expect(res.statusCode).toBe(201);
+    expect(report).toHaveBeenCalledWith(expect.any(Error), {
+      route: 'demo/sweep',
+      level: 'warning',
+    });
   });
 
   it('refuses one session past the limit from the same address within the hour', async () => {
