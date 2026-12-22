@@ -204,17 +204,24 @@ table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 367.3 kB | 380 kB |
-| Largest chunk (Ionic) | 181.2 kB | 185 kB |
-| All assets, route chunks included | 471.7 kB | 485 kB |
+| First load (JS + CSS) | 367.7 kB | 380 kB |
+| Largest chunk (Ionic) | 181.7 kB | 185 kB |
+| All assets, route chunks included | 472.1 kB | 485 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.25.3, as CI measured them on `main`: 14.8 kB less
-first load and 14.8 kB less of all assets than 4.25.2's, the Ionic chunk
-unchanged. The app moved to Zod Mini (#388): the full Zod, which cannot be
+Those are the figures of 4.25.4, as CI measured them on `main`: 0.4 kB more
+first load, 0.5 kB more Ionic chunk and 0.4 kB more of all assets than
+4.25.3's, all of it Ionic 9.1.0 (#392), as the runs of the nine updates
+merged on 22.12.2026 measured. Each of the other eight measured 4.25.3's
+figures: #395 exactly, since its run had the repository's secrets, the rest
+0.2 kB less, as a Dependabot run does. #392's run measured these, less the
+same 0.2 kB, and #390 changed only the functions. 4.25.3's figures, 367.3,
+181.2 and 471.7 kB, were 14.8 kB less first load and 14.8 kB less of all
+assets than 4.25.2's, the Ionic chunk unchanged. The app moved to Zod Mini
+(#388): the full Zod, which cannot be
 tree-shaken, sat in the first load for `src/env.ts` alone, and the budgets
 came down from 385 and 490 to 380 and 485 with it. #388's own run measured
 the same three figures, and #387 changed only the site. 4.25.2's figures,

@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.4] — 2026-12-22
+
 ### Fixed
 
 - **A demo sweep that fails now says so.** Expired demo accounts are erased
@@ -18,6 +20,19 @@ reasoning behind the larger decisions lives in
   a sweep the admin API refused to list for would have erased nothing, every
   time, and told no one until the demo was full. Nothing shows it happened.
   It is now a warning in Sentry, and the visitor is served as before.
+
+### Security
+
+- `tar` 7.5.24 → 8.1.8, which `@capacitor/cli` 8.7.1 asks for (#395, with
+  iOS's `capacitor-swift-pm` pinned to 8.7.1 in the same pull request):
+  eighteen advisories, seventeen of them high, are fixed only in `tar` 8
+  (8.0.0, and 8.0.2 for GHSA-7c32-79xj-j3jp). The CLI unpacks only its own
+  platform templates with it, from its own package, and it is a tool of
+  development: nothing of it reaches the app's bundle or the functions.
+  That is why GitHub's eighteen `tar` alerts were dismissed as a tolerable
+  risk while no Capacitor took `tar` 8; GitHub now counts them fixed.
+  Checked before the update: the CLI's `extractTemplate` unpacks all five
+  of its templates with 8.1.8.
 
 ## [4.25.3] — 2026-12-15
 
@@ -3727,7 +3742,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.3...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.4...HEAD
+[4.25.4]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.3...v4.25.4
 [4.25.3]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.2...v4.25.3
 [4.25.2]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.1...v4.25.2
 [4.25.1]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.0...v4.25.1
