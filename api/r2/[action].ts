@@ -11,7 +11,7 @@ import {
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { authenticateUser, AuthError } from '../../libs/server/src/auth';
-import { getS3Client, getR2BucketName } from '../../libs/server/src/r2';
+import { getS3Client, getR2BucketName, isR2Configured } from '../../libs/server/src/r2';
 import { sanitizeFileName } from '../../libs/server/src/filename';
 import { readQuota, quotaRejection } from '../../libs/server/src/quota';
 import { MAX_PARTS, MAX_PARTS_PER_BATCH } from '../../libs/core/src/multipart';
@@ -540,6 +540,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (!action) {
     return res.status(404).json({ message: `Unknown action "${name ?? ''}"` });
+  }
+
+  /* Before the token and before a claim is made: a deployment without R2
+     has nothing to sign or delete, and saying so is not a failure to report.
+     The app's own `isConfigured()` keeps it from asking; this is the answer
+     for whoever asks anyway. */
+  if (!isR2Configured()) {
+    return res.status(501).json({ message: 'R2 is not configured on the server' });
   }
 
   try {

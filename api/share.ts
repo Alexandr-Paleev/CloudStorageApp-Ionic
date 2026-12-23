@@ -20,6 +20,7 @@ import { SITE_ORIGIN } from '../libs/core/src/origins';
 import { shareLinkUrl } from '../libs/core/src/share-link';
 import { signOwnedPath } from '../libs/server/src/sign-owned-path';
 import { storedUrlIsOnItsProvider } from '../libs/server/src/stored-url';
+import { isDropboxConfigured } from '../libs/server/src/dropbox';
 import { report } from '../libs/server/src/report';
 
 /**
@@ -77,6 +78,17 @@ interface FileRow {
   storage_type: string;
   download_url: string;
   user_id: string;
+}
+
+/**
+ * A Dropbox row on a deployment with no Dropbox app, which production is.
+ * Nothing uploaded it: a browser may insert such a row itself (020's policy
+ * lets it), with any name and size and any address on www.dropbox.com, and a
+ * link to it put someone else's file under "Shared with you" on the site's
+ * domain. No link is made to one, and one made before this is not opened.
+ */
+function isPhantomDropboxRow(file: { storage_type: string }): boolean {
+  return file.storage_type === 'dropbox' && !isDropboxConfigured();
 }
 
 /**
@@ -167,10 +179,14 @@ async function createLink(req: VercelRequest, res: VercelResponse) {
      not offer one, and this route does not make one for a caller who asks
      anyway. 422: the request is well-formed, and this file cannot be shared
      this way. */
-  if ((files[0] as { storage_type?: string }).storage_type === 'googledrive') {
+  const row = files[0] as { storage_type: string };
+  if (row.storage_type === 'googledrive') {
     return res
       .status(422)
       .json({ message: 'A file in Google Drive is shared from Google Drive itself' });
+  }
+  if (isPhantomDropboxRow(row)) {
+    return res.status(422).json({ message: 'This file cannot be shared by link here' });
   }
 
   const token = generateShareToken();
@@ -204,7 +220,10 @@ async function openLink(req: VercelRequest, res: VercelResponse) {
 
   /* Present is enough: `&describe`, `&describe=1`. The link is found and
      refused exactly as it is for opening, so a link that would not open is
-     not described either. */
+     not described either. One exception: a link to a phantom Dropbox row
+     (`isPhantomDropboxRow`) is described and then not opened, since a
+     description reads no provider. None can be made since that check, and
+     production had no Dropbox row when it came (23.12.2026). */
   const describeOnly = req.query.describe !== undefined;
 
   const { data: links, error } = await supabase
@@ -255,6 +274,11 @@ async function openLink(req: VercelRequest, res: VercelResponse) {
 
   if (describeOnly) {
     return res.status(200).json({ name: file.name, size: file.size, type: file.type });
+  }
+
+  /* Not a failure to report: anyone holding the link could repeat it. */
+  if (isPhantomDropboxRow(file)) {
+    return res.status(404).json({ message: 'The shared file no longer exists' });
   }
 
   // Deliberately narrow: the recipient gets the file, not the owner's identity

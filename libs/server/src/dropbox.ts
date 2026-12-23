@@ -8,6 +8,15 @@ export interface DropboxTokens {
 }
 
 /**
+ * Whether this deployment has a Dropbox app. Production has none: the code is
+ * complete and no app is registered. Without this question a connect answered
+ * 500 and reported it to Sentry, every time it was asked.
+ */
+export function isDropboxConfigured(): boolean {
+  return Boolean(process.env.DROPBOX_APP_KEY);
+}
+
+/**
  * The app key is public by design — it travels in the authorize URL the browser
  * opens. It still gets its own server-side variable rather than reading the
  * VITE_ one: serverless code falling back to VITE_-prefixed values is how
