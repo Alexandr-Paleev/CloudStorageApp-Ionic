@@ -80,6 +80,12 @@ const deleted = () =>
     ([command]) => command instanceof DeleteObjectCommand && command.input.Key === KEY
   );
 
+/** The answers a confirm gets from `files`: first the read for a row an
+ *  earlier confirm wrote (none), then the insert's. */
+function notYetRecorded(insert: TableAnswer): TableAnswer[] {
+  return [{ data: [] }, insert];
+}
+
 function recorded(mock: ReturnType<typeof mockSupabase>) {
   return mock.calls.find((call) => call.table === 'files' && call.op === 'insert')?.args?.[0];
 }
@@ -89,12 +95,12 @@ beforeEach(() => {
   resetRateLimits();
   authenticateUser.mockResolvedValue('user-1');
   r2Holds(40 * MB);
-  db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+  db.client = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1' }] }) }).client;
 });
 
 describe('r2 confirm: the server weighs an upload and records it', () => {
   it('records the size R2 holds, not one the browser names', async () => {
-    const mock = mockSupabase({ files: { data: [{ id: 'f1', size: 40 * MB }] } });
+    const mock = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1', size: 40 * MB }] }) });
     db.client = mock.client;
     const res = mockResponse();
 
@@ -123,7 +129,9 @@ describe('r2 confirm: the server weighs an upload and records it', () => {
 
   it('deletes the object and answers 413 when the bytes do not fit', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10 * MB, bytes_used: 0 }] } as TableAnswer,
     }).client;
     const res = mockResponse();
@@ -137,7 +145,9 @@ describe('r2 confirm: the server weighs an upload and records it', () => {
 
   it('deletes the object and answers 400 when the folder is not the caller own', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'violates foreign key', code: '23503' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'violates foreign key', code: '23503' },
+      } as TableAnswer),
     }).client;
     const res = mockResponse();
 
@@ -186,7 +196,7 @@ describe('r2 confirm: the server weighs an upload and records it', () => {
       );
     }
 
-    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    db.client = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1' }] }) }).client;
     const res = mockResponse();
     await handler(confirm(), res);
 
@@ -200,7 +210,9 @@ describe('r2 confirm: the server weighs an upload and records it', () => {
       return Promise.resolve({});
     });
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10 * MB, bytes_used: 0 }] } as TableAnswer,
     }).client;
     const res = mockResponse();
@@ -224,7 +236,9 @@ describe('r2 confirm: the claim of an upload settles with it (ADR 0021)', () => 
 
   it('settles the claim of what it refused and deleted', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10 * MB, bytes_used: 0 }] } as TableAnswer,
     }).client;
 
@@ -235,7 +249,9 @@ describe('r2 confirm: the claim of an upload settles with it (ADR 0021)', () => 
 
   it('leaves the claim open when the refused object could not be deleted', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10 * MB, bytes_used: 0 }] } as TableAnswer,
     }).client;
     send.mockImplementation((command: unknown) => {
@@ -247,6 +263,30 @@ describe('r2 confirm: the claim of an upload settles with it (ADR 0021)', () => 
     await handler(confirm(), mockResponse());
 
     expect(claims.settleUploads).not.toHaveBeenCalled();
+  });
+
+  /* The app confirms once, but a confirm could be asked again. The second
+     one wrote a second row on the same object, or, refused, deleted the
+     object the first row names. */
+  it('answers a second confirm with the row it already wrote, and keeps the object', async () => {
+    const mock = mockSupabase({
+      files: [
+        { data: [{ id: 'f1', storage_path: KEY, storage_type: 'r2' }] },
+        { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      ],
+    });
+    db.client = mock.client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ id: 'f1' });
+    expect(recorded(mock)).toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+    expect(deleted()).toBe(false);
+    expect(mock.calls).toContainEqual({ table: 'files', op: 'eq', args: ['user_id', 'user-1'] });
+    expect(mock.calls).toContainEqual({ table: 'files', op: 'eq', args: ['storage_path', KEY] });
   });
 
   it('leaves the claim open for an object R2 does not hold yet', async () => {

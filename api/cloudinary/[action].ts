@@ -17,6 +17,7 @@ import { report } from '../../libs/server/src/report';
 import {
   QuotaExceeded,
   UnknownFolder,
+  findRecordedUpload,
   readUploadDescription,
   recordUpload,
 } from '../../libs/server/src/record-upload';
@@ -296,6 +297,19 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
     !process.env.CLOUDINARY_CLOUD_NAME
   ) {
     res.status(501).json({ message: 'Cloudinary is not configured on the server' });
+    return;
+  }
+
+  /* Confirmed before: the row is the answer. Neither the Admin API, which
+     allows the whole Cloudinary account 500 requests an hour, nor `discard`
+     below is reached for an asset a row already names. */
+  const recorded = await findRecordedUpload({
+    userId,
+    storagePath: publicId,
+    storageType: 'cloudinary',
+  });
+  if (recorded) {
+    res.status(200).json(recorded);
     return;
   }
 

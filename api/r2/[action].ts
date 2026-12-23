@@ -30,6 +30,7 @@ import { report } from '../../libs/server/src/report';
 import {
   QuotaExceeded,
   UnknownFolder,
+  findRecordedUpload,
   readUploadDescription,
   recordUpload,
 } from '../../libs/server/src/record-upload';
@@ -452,6 +453,10 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
       'Too many upload requests. Try again in a minute.'
     );
   }
+
+  /* Confirmed before: the row is the answer, and the object stays. */
+  const recorded = await findRecordedUpload({ userId, storagePath: key, storageType: 'r2' });
+  if (recorded) return res.status(200).json(recorded);
 
   const client = getS3Client();
   const Bucket = getR2BucketName();
