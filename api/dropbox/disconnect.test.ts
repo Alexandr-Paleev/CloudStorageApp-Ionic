@@ -21,6 +21,7 @@ vi.mock('../../libs/server/src/auth', () => ({
   supabase: { from: (table: string) => db.client!.from(table) },
 }));
 
+import { resetRateLimits } from '../../libs/server/src/rate-limit';
 import handler from './disconnect';
 
 function setup(answer: { data?: unknown[] | null; error?: { message: string } } = { data: [] }) {
@@ -31,6 +32,7 @@ function setup(answer: { data?: unknown[] | null; error?: { message: string } } 
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetRateLimits();
   authenticateUser.mockResolvedValue('user-1');
   setup();
 });
@@ -74,5 +76,16 @@ describe('dropbox disconnect', () => {
     const res = mockResponse();
     await handler(mockRequest(), res);
     expect(res.statusCode).toBe(500);
+  });
+});
+
+describe('dropbox disconnect: the rate limit', () => {
+  it('refuses an account past sixty a minute', async () => {
+    for (let i = 0; i < 60; i++) await handler(mockRequest(), mockResponse());
+
+    const res = mockResponse();
+    await handler(mockRequest(), res);
+
+    expect(res.statusCode).toBe(429);
   });
 });

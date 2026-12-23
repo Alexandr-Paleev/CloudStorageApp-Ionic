@@ -34,6 +34,7 @@ vi.mock('../../libs/server/src/auth', () => ({
 }));
 
 vi.mock('../../libs/server/src/r2', () => ({
+  isR2Configured: () => true,
   getS3Client: () => ({}),
   getR2BucketName: () => 'test-bucket',
 }));

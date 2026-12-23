@@ -10,6 +10,28 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- **R2 and Dropbox, where they are not set up, answer 501 and report
+  nothing.** Production has neither. Every call to `/api/r2/*` and to
+  `/api/dropbox/callback` from a signed-in session, a demo's included,
+  went on to the missing key, answered 500 and sent the failure to Sentry,
+  and `/api/r2/presign-upload` claimed an upload first: a loop could spend
+  the month's Sentry events, after which real failures went unseen. They
+  now answer as Cloudinary and the AI routes do when not configured, before
+  the token is checked. The three Dropbox routes also get the rate limits
+  every other route has, per address and per account; they had none.
+
+### Security
+
+- **No share link to a Dropbox file where there is no Dropbox app.** The
+  browser may record a Dropbox file itself, with any name and size and any
+  address on `www.dropbox.com`, and production has no Dropbox app, so no
+  such row was ever an upload. A link to one put someone else's file under
+  "Shared with you" on the site's own domain. Such a row now gets no link
+  (422), and a link made to one before hands out no address (404, not
+  reported). There are no Dropbox rows in production.
+
 ## [4.25.4] — 2026-12-22
 
 ### Fixed

@@ -6,8 +6,9 @@ import {
   type TableAnswer,
 } from '../../libs/server/src/test-utils';
 
-const { FakeAuthError, authenticateUser, db, refreshAccessToken } = vi.hoisted(() => ({
+const { FakeAuthError, authenticateUser, db, refreshAccessToken, configured } = vi.hoisted(() => ({
   FakeAuthError: class FakeAuthError extends Error {},
+  configured: { value: true },
   authenticateUser: vi.fn(),
   db: { client: null as { from: (table: string) => unknown } | null, calls: [] as unknown[] },
   refreshAccessToken: vi.fn(),
@@ -20,9 +21,11 @@ vi.mock('../../libs/server/src/auth', () => ({
 }));
 
 vi.mock('../../libs/server/src/dropbox', () => ({
+  isDropboxConfigured: () => configured.value,
   refreshAccessToken: (...args: unknown[]) => refreshAccessToken(...args),
 }));
 
+import { resetRateLimits } from '../../libs/server/src/rate-limit';
 import handler from './token';
 
 function withConnection(answer: TableAnswer) {
@@ -34,6 +37,8 @@ function withConnection(answer: TableAnswer) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetRateLimits();
+  configured.value = true;
   authenticateUser.mockResolvedValue('user-1');
   withConnection({ data: [{ refresh_token: 'refresh-abc' }] });
   refreshAccessToken.mockResolvedValue({ accessToken: 'access-xyz', expiresIn: 14400 });
@@ -115,5 +120,29 @@ describe('dropbox token: a revoked connection', () => {
     await handler(mockRequest(), res);
 
     expect(res.statusCode).toBe(500);
+  });
+});
+
+describe('dropbox token: a deployment without a Dropbox app', () => {
+  it('answers 501 before the token is checked, and asks Dropbox nothing', async () => {
+    configured.value = false;
+    const res = mockResponse();
+    await handler(mockRequest(), res);
+
+    expect(res.statusCode).toBe(501);
+    expect(authenticateUser).not.toHaveBeenCalled();
+    expect(refreshAccessToken).not.toHaveBeenCalled();
+  });
+});
+
+describe('dropbox token: the rate limit', () => {
+  it('refuses an account past sixty a minute, with Retry-After', async () => {
+    for (let i = 0; i < 60; i++) await handler(mockRequest(), mockResponse());
+
+    const res = mockResponse();
+    await handler(mockRequest(), res);
+
+    expect(res.statusCode).toBe(429);
+    expect(refreshAccessToken).toHaveBeenCalledTimes(60);
   });
 });

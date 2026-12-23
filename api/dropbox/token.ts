@@ -1,8 +1,19 @@
 import type { VercelRequest, VercelResponse } from '../../libs/server/src/vercel';
 import { authenticateUser, AuthError, supabase } from '../../libs/server/src/auth';
-import { refreshAccessToken } from '../../libs/server/src/dropbox';
+import { isDropboxConfigured, refreshAccessToken } from '../../libs/server/src/dropbox';
 import { applyCors } from '../../libs/server/src/cors';
+import {
+  DROPBOX_IP_LIMIT,
+  DROPBOX_LIMIT,
+  RateLimiter,
+  clientIp,
+  tooManyRequests,
+} from '../../libs/server/src/rate-limit';
 import { report } from '../../libs/server/src/report';
+
+/* Per address before the token check, per account after it (rate-limit.ts). */
+const byAddress = new RateLimiter(DROPBOX_IP_LIMIT);
+const byUser = new RateLimiter(DROPBOX_LIMIT);
 
 /**
  * Hands the caller a fresh access token for their own Dropbox connection.
@@ -20,8 +31,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ message: 'Method not allowed' });
   }
 
+  /* No app, no connection to make or refresh: 501, as Cloudinary answers,
+     and nothing to report. */
+  if (!isDropboxConfigured()) {
+    return res.status(501).json({ message: 'Dropbox is not configured on the server' });
+  }
+
+  const ip = clientIp(req.headers, req.socket?.remoteAddress);
+  if (!byAddress.allow(ip)) {
+    return tooManyRequests(
+      res,
+      byAddress.retryAfterSeconds(ip),
+      'Too many requests. Try again in a minute.'
+    );
+  }
+
   try {
     const userId = await authenticateUser(req);
+
+    if (!byUser.allow(userId)) {
+      return tooManyRequests(
+        res,
+        byUser.retryAfterSeconds(userId),
+        'Too many Dropbox requests. Try again in a minute.'
+      );
+    }
 
     const { data, error } = await supabase
       .from('dropbox_connections')

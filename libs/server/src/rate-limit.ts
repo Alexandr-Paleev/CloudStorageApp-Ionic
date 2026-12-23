@@ -155,6 +155,15 @@ export const AI_EMBED_LIMIT = 60;
  */
 export const AI_ASK_LIMIT = 10;
 
+/**
+ * Each Dropbox route, per address before the token check and per account
+ * after it: the guard every other route has, and these three did not. A
+ * connect and a token are each a call out to Dropbox, and a failed one is
+ * reported.
+ */
+export const DROPBOX_IP_LIMIT = 120;
+export const DROPBOX_LIMIT = 60;
+
 /** The AI actions, per address, before the token check — as PRESIGN_IP_LIMIT. */
 export const AI_IP_LIMIT = 120;
 

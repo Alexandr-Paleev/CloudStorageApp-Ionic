@@ -13,8 +13,9 @@ const APP_URL = 'https://app.example';
 const TOKEN = 'test-token-value';
 const FILE_ID = 'file-1';
 
-const { FakeAuthError, authenticateUser, signedIn, db, signedUrl } = vi.hoisted(() => ({
+const { FakeAuthError, authenticateUser, signedIn, db, signedUrl, report } = vi.hoisted(() => ({
   FakeAuthError: class FakeAuthError extends Error {},
+  report: vi.fn(async (..._args: unknown[]) => undefined),
   authenticateUser: vi.fn(),
   /** The address of whoever authenticateUser says is signed in. */
   signedIn: { email: 'person@company.com' as string | undefined },
@@ -44,6 +45,10 @@ vi.mock('../libs/server/src/auth', () => ({
 vi.mock('../libs/server/src/r2', () => ({
   getS3Client: () => ({}),
   getR2BucketName: () => 'bucket',
+}));
+
+vi.mock('../libs/server/src/report', () => ({
+  report: (...args: unknown[]) => report(...args),
 }));
 
 vi.mock('@aws-sdk/s3-request-presigner', () => ({
@@ -94,6 +99,9 @@ function writes(): RecordedCall[] {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  /* No Dropbox app, as production has none; a test that needs one says so. */
+  vi.unstubAllEnvs();
+  vi.stubEnv('DROPBOX_APP_KEY', '');
   // The limiters are module-scope singletons: without this, the eleventh test
   // in this file would be the one that finds the create limit spent.
   resetRateLimits();
@@ -177,6 +185,7 @@ describe('share: creating a link', () => {
   });
 
   it('still shares a Dropbox file, which stores a link anyone can open', async () => {
+    vi.stubEnv('DROPBOX_APP_KEY', 'dropbox-app');
     setup({
       files: { data: [{ ...FILE_ROW, storage_type: 'dropbox' }] },
       shared_links: { data: [] },
@@ -185,6 +194,21 @@ describe('share: creating a link', () => {
     await handler(post({ fileId: FILE_ID }), res);
 
     expect(res.statusCode).toBe(201);
+  });
+
+  /* A browser may insert a Dropbox row itself, with any name and any address
+     on www.dropbox.com. Where there is no Dropbox app nothing uploaded it, and
+     a link to it was someone else's file under "Shared with you". */
+  it('makes no link to a Dropbox row where there is no Dropbox app', async () => {
+    setup({
+      files: { data: [{ ...FILE_ROW, storage_type: 'dropbox' }] },
+      shared_links: { data: [] },
+    });
+    const res = mockResponse();
+    await handler(post({ fileId: FILE_ID }), res);
+
+    expect(res.statusCode).toBe(422);
+    expect(writes()).toHaveLength(0);
   });
 
   /* A link is opened on the public site, so that is where its address is.
@@ -337,6 +361,8 @@ describe('share: opening a link', () => {
       { storage_type: 'somewhere', download_url: 'https://elsewhere.example/a.pdf' },
     ],
   ])('refuses to hand out %s', async (_what, stored) => {
+    // With an app, so that a Dropbox row reaches the host check.
+    vi.stubEnv('DROPBOX_APP_KEY', 'dropbox-app');
     setup({
       files: { data: [{ ...FILE_ROW, ...stored }] },
       shared_links: { data: [liveLink()] },
@@ -360,6 +386,7 @@ describe('share: opening a link', () => {
   ])(
     'hands out the address of a file in %s as it is stored',
     async (storage_type, download_url) => {
+      vi.stubEnv('DROPBOX_APP_KEY', 'dropbox-app');
       setup({
         files: { data: [{ ...FILE_ROW, storage_type, download_url }] },
         shared_links: { data: [liveLink()] },
@@ -372,6 +399,21 @@ describe('share: opening a link', () => {
       expect((res.body as { downloadUrl: string }).downloadUrl).toBe(download_url);
     }
   );
+
+  it('opens no Dropbox row where there is no Dropbox app, and reports nothing', async () => {
+    const onDropbox = 'https://www.dropbox.com/s/abc/someone-else.pdf?raw=1';
+    setup({
+      files: { data: [{ ...FILE_ROW, storage_type: 'dropbox', download_url: onDropbox }] },
+      shared_links: { data: [liveLink()] },
+    });
+
+    const res = mockResponse();
+    await handler(get({ token: TOKEN }), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(JSON.stringify(res.body)).not.toContain(onDropbox);
+    expect(report).not.toHaveBeenCalled();
+  });
 
   it('answers 404 for a token that was never issued', async () => {
     setup({ files: { data: [FILE_ROW] }, shared_links: { data: [] } });

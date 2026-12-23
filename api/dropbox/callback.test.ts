@@ -8,8 +8,9 @@ import {
 
 const APP_URL = 'https://app.example';
 
-const { FakeAuthError, authenticateUser, db, exchangeCode } = vi.hoisted(() => ({
+const { FakeAuthError, authenticateUser, db, exchangeCode, configured } = vi.hoisted(() => ({
   FakeAuthError: class FakeAuthError extends Error {},
+  configured: { value: true },
   authenticateUser: vi.fn(),
   db: {
     client: null as { from: (t: string) => unknown } | null,
@@ -27,9 +28,14 @@ vi.mock('../../libs/server/src/auth', () => ({
 vi.mock('../../libs/server/src/dropbox', async (importOriginal) => {
   // assertSameOrigin is the thing under test here — keep the real one.
   const actual = await importOriginal<typeof import('../../libs/server/src/dropbox')>();
-  return { ...actual, exchangeCode: (...args: unknown[]) => exchangeCode(...args) };
+  return {
+    ...actual,
+    isDropboxConfigured: () => configured.value,
+    exchangeCode: (...args: unknown[]) => exchangeCode(...args),
+  };
 });
 
+import { resetRateLimits } from '../../libs/server/src/rate-limit';
 import handler from './callback';
 
 function setup(answer: { data?: unknown[] | null; error?: { message: string } } = { data: [] }) {
@@ -49,6 +55,8 @@ const VALID = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetRateLimits();
+  configured.value = true;
   // getAppUrl takes an Origin only when it is this deployment's own address.
   process.env.VERCEL_PROJECT_PRODUCTION_URL = 'app.example';
   authenticateUser.mockResolvedValue('user-1');
@@ -152,5 +160,30 @@ describe('a body that cannot be a request', () => {
     );
 
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('dropbox callback: a deployment without a Dropbox app', () => {
+  it('answers 501 before the token is checked, and exchanges nothing', async () => {
+    configured.value = false;
+    const res = mockResponse();
+    await handler(post(VALID), res);
+
+    expect(res.statusCode).toBe(501);
+    expect(authenticateUser).not.toHaveBeenCalled();
+    expect(exchangeCode).not.toHaveBeenCalled();
+  });
+});
+
+describe('dropbox callback: the rate limit', () => {
+  it('refuses an address past 120 a minute, before the token is checked', async () => {
+    authenticateUser.mockRejectedValue(new FakeAuthError('no token'));
+    for (let i = 0; i < 120; i++) await handler(post(VALID), mockResponse());
+
+    const res = mockResponse();
+    await handler(post(VALID), res);
+
+    expect(res.statusCode).toBe(429);
+    expect(authenticateUser).toHaveBeenCalledTimes(120);
   });
 });
