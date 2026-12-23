@@ -27,6 +27,7 @@ import {
   claimAfterCleaning,
   openUploadsFor,
   settleUploads,
+  uploadIsClaimed,
 } from '../../libs/server/src/upload-claims';
 
 /**
@@ -310,6 +311,12 @@ async function confirmUpload(req: VercelRequest, res: VercelResponse, userId: st
   });
   if (recorded) {
     res.status(200).json(recorded);
+    return;
+  }
+  /* Nor for a path the account never signed, or settled: only a signature
+     brings bytes, and each is claimed (ADR 0021, migration 034). */
+  if (!(await uploadIsClaimed(userId, 'cloudinary', publicId))) {
+    res.status(404).json({ message: 'No upload of this asset is open' });
     return;
   }
 

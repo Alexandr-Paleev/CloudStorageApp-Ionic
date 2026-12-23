@@ -53,10 +53,14 @@ export class TooManyOpenUploads extends Error {
 
 /** PostgREST's words for a function that is not there name neither it nor the
  *  migration: deploy order, as in ai-budget.ts. */
-function setUpError(error: { code?: string; message: string }, name: string): Error {
+function setUpError(
+  error: { code?: string; message: string },
+  name: string,
+  migration = '027_claim_uploads'
+): Error {
   if (error.code === 'PGRST202' || error.message.includes(name)) {
     return new Error(
-      `Uploads are not set up for claims — apply migrations/027_claim_uploads.sql (${name})`
+      `Uploads are not set up for claims — apply migrations/${migration}.sql (${name})`
     );
   }
   return new Error(`Could not ${name.replace(/_/g, ' ')}: ${error.message}`);
@@ -92,6 +96,24 @@ export async function claimUpload(
     throw new TooManyOpenUploads(Number.isFinite(seconds) && seconds > 0 ? seconds : 1);
   }
   throw new Error(`claim_upload answered ${JSON.stringify(data)}`);
+}
+
+/**
+ * Whether the account signed this path and has not settled it (migration 034):
+ * what a confirm asks before it asks the provider anything.
+ */
+export async function uploadIsClaimed(
+  userId: string,
+  provider: ClaimedProvider,
+  path: string
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc('upload_is_claimed', {
+    p_user: userId,
+    p_provider: provider,
+    p_path: path,
+  });
+  if (error) throw setUpError(error, 'upload_is_claimed', '034_hold_account_rows');
+  return data === true;
 }
 
 /**
