@@ -212,9 +212,12 @@ A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.25.4, as CI measured them on `main`: 0.4 kB more
-first load, 0.5 kB more Ionic chunk and 0.4 kB more of all assets than
-4.25.3's, all of it Ionic 9.1.0 (#392), as the runs of the nine updates
+Those are the figures of 4.25.5, as CI measured them on `main`, and of
+4.25.4 before it: #401 and #402 changed the functions, and #401's override
+a parser that only Stencil's server rendering imports: CI measured the
+same three figures. 4.25.4's were 0.4 kB more first load, 0.5 kB more Ionic
+chunk and 0.4 kB more of all assets than 4.25.3's, all of it Ionic 9.1.0
+(#392), as the runs of the nine updates
 merged on 22.12.2026 measured. Each of the other eight measured 4.25.3's
 figures: #395 exactly, since its run had the repository's secrets, the rest
 0.2 kB less, as a Dependabot run does. #392's run measured these, less the

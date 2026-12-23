@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.5] — 2026-12-23
+
 ### Fixed
 
 - **R2 and Dropbox, where they are not set up, answer 501 and report
@@ -3783,7 +3785,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.4...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.5...HEAD
+[4.25.5]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.4...v4.25.5
 [4.25.4]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.3...v4.25.4
 [4.25.3]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.2...v4.25.3
 [4.25.2]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.1...v4.25.2
