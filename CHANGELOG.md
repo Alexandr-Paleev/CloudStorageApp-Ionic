@@ -10,17 +10,20 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.6] — 2026-12-23
+
 ### Security
 
 - **An account holds so many rows and no more.** The browser writes the
   rows of Google Drive, Dropbox and Supabase Storage files, and of folders,
   itself, and a Drive or Dropbox row counts nothing against the quota. A
   demo session, which anyone gets, could insert them by the thousand until
-  the database passed the Free plan's 500 MB, which would have stopped the
-  app for everyone. Migrations 034 and 035 hold an account to one row of
-  `files` and one of `folders` per 100 KB of its storage limit, 100 at
-  least and 5,000 at most: 102 for a demo, 5,000 on Free and Pro. The
-  largest account in production holds 21 files.
+  the database passed the Free plan's 500 MB, past which, by Supabase's
+  documentation (not tried), the project turns read-only for everyone.
+  Migrations 034 and 035 hold an account to one row of `files` and one of
+  `folders` per 100 KB of its storage limit, 100 at least and 5,000 at
+  most: 102 for a demo, 5,000 on Free and Pro. The largest account in
+  production holds 21 files.
 - **A Cloudinary confirm needs the account's open claim of the asset.** It
   asked Cloudinary's Admin API, which allows the whole Cloudinary account
   500 requests an hour, about any public id under the caller's prefix,
@@ -3809,7 +3812,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.5...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.6...HEAD
+[4.25.6]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.5...v4.25.6
 [4.25.5]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.4...v4.25.5
 [4.25.4]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.3...v4.25.4
 [4.25.3]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.2...v4.25.3
