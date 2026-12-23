@@ -30,6 +30,7 @@ const {
   report,
   claimAfterCleaning,
   settleUploads,
+  uploadIsClaimed,
 } = vi.hoisted(() => ({
   FakeAuthError: class FakeAuthError extends Error {},
   authenticateUser: vi.fn(),
@@ -41,6 +42,7 @@ const {
   report: vi.fn(),
   claimAfterCleaning: vi.fn(),
   settleUploads: vi.fn(),
+  uploadIsClaimed: vi.fn(),
 }));
 
 vi.mock('../../libs/server/src/auth', () => ({
@@ -53,6 +55,7 @@ vi.mock('../../libs/server/src/upload-claims', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../libs/server/src/upload-claims')>()),
   claimAfterCleaning: (...args: unknown[]) => claimAfterCleaning(...args),
   settleUploads: (...args: unknown[]) => settleUploads(...args),
+  uploadIsClaimed: (...args: unknown[]) => uploadIsClaimed(...args),
 }));
 
 vi.mock('cloudinary', () => ({
@@ -110,6 +113,7 @@ beforeEach(() => {
   authenticateUser.mockResolvedValue('user-1');
   claimAfterCleaning.mockResolvedValue(undefined);
   settleUploads.mockResolvedValue(undefined);
+  uploadIsClaimed.mockResolvedValue(true);
   withFiles([]);
   destroy.mockResolvedValue({ result: 'ok' });
   process.env.CLOUDINARY_CLOUD_NAME = 'test-cloud';
@@ -707,6 +711,35 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
     expect(recorded(mock)).toBeUndefined();
     expect(mock.calls).toContainEqual({ table: 'files', op: 'eq', args: ['user_id', 'user-1'] });
     expect(mock.calls).toContainEqual({ table: 'files', op: 'eq', args: ['storage_path', ASSET] });
+  });
+
+  /* The Admin API allows the whole Cloudinary account 500 requests an hour;
+     a confirm for any public id under the caller's prefix spent one. */
+  it('answers 404 for an asset the account holds no open claim of, and asks Cloudinary nothing', async () => {
+    uploadIsClaimed.mockResolvedValue(false);
+    const mock = mockSupabase({ files: { data: [] } });
+    db.client = mock.client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(404);
+    expect(uploadIsClaimed).toHaveBeenCalledWith('user-1', 'cloudinary', ASSET);
+    expect(resource).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(recorded(mock)).toBeUndefined();
+  });
+
+  it('answers a recorded asset with its row, though its claim was settled with it', async () => {
+    uploadIsClaimed.mockResolvedValue(false);
+    db.client = mockSupabase({ files: { data: [{ id: 'f1', storage_path: ASSET }] } }).client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ id: 'f1' });
+    expect(resource).not.toHaveBeenCalled();
   });
 
   it('answers 501 when the server has no Cloudinary secret', async () => {

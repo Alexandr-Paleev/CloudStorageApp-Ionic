@@ -21,6 +21,7 @@ import {
   openUploadsFor,
   settleUploads,
   staleUploads,
+  uploadIsClaimed,
 } from './upload-claims';
 
 const options = { limit: OPEN_UPLOADS, lifetimeSeconds: SIGNED_UPLOAD_LIFETIME_S };
@@ -92,6 +93,37 @@ describe('claimUpload', () => {
 
     await expect(claimUpload('user-1', 'cloudinary', 'users/user-1/abc', options)).rejects.toThrow(
       /claim_upload answered/
+    );
+  });
+});
+
+describe('uploadIsClaimed', () => {
+  it('asks the database for the account, provider and path', async () => {
+    rpc.mockResolvedValue({ data: true, error: null });
+
+    await expect(uploadIsClaimed('user-1', 'cloudinary', 'users/user-1/abc')).resolves.toBe(true);
+    expect(rpc).toHaveBeenCalledWith('upload_is_claimed', {
+      p_user: 'user-1',
+      p_provider: 'cloudinary',
+      p_path: 'users/user-1/abc',
+    });
+  });
+
+  it('is false for anything but true', async () => {
+    rpc.mockResolvedValue({ data: false, error: null });
+    await expect(uploadIsClaimed('user-1', 'cloudinary', 'users/user-1/abc')).resolves.toBe(false);
+    rpc.mockResolvedValue({ data: null, error: null });
+    await expect(uploadIsClaimed('user-1', 'cloudinary', 'users/user-1/abc')).resolves.toBe(false);
+  });
+
+  it('names migration 034 when the function is not there', async () => {
+    rpc.mockResolvedValue({
+      data: null,
+      error: { code: 'PGRST202', message: 'Could not find the function' },
+    });
+
+    await expect(uploadIsClaimed('user-1', 'cloudinary', 'users/user-1/abc')).rejects.toThrow(
+      /migrations\/034_hold_account_rows\.sql/
     );
   });
 });
