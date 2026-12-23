@@ -32,6 +32,18 @@ reasoning behind the larger decisions lives in
   (422), and a link made to one before hands out no address (404, not
   reported). There are no Dropbox rows in production.
 
+- `domutils` 3.2.2 → 4.1.2, under `@ionic/react`: six advisories published
+  on 22.12.2026, the worst of them high, put every `domutils` up to 4.0.2 at
+  risk from deeply nested or wide documents (quadratic time, an overflowed
+  stack), and the production audit failed every build. The chain is
+  `@stencil/react-output-target` → `html-react-parser` 5 → `htmlparser2` 10
+  → `domutils` 3; no release of `html-react-parser` 5 leaves it, and Stencil
+  still asks for `^5.2.17`. An override in `package.json` gives Stencil
+  `html-react-parser` 6.1.13 (`htmlparser2` 12, `domutils` 4.1.2). Stencil
+  uses it only in its `ssr` entry, which `@ionic/react` does not import: the
+  built bundle is the same byte for byte. The override can go when Stencil
+  asks for `html-react-parser` 6 itself.
+
 ## [4.25.4] — 2026-12-22
 
 ### Fixed
