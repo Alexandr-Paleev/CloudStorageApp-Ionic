@@ -83,6 +83,33 @@ export function readUploadDescription(
 }
 
 /**
+ * The row an earlier confirm already wrote for this object, if there is one.
+ *
+ * A confirm is asked once per upload by the app, but nothing stopped it being
+ * asked again. A second one wrote a second row on the same object, counted
+ * twice against the quota; a second one the database refused (the quota, a
+ * folder since deleted) went on to destroy the object, under the first row
+ * that still named it. Read before anything else, it is the answer instead.
+ * Two confirms at the same moment can still both miss it: only a unique
+ * index on the path would hold that, and that is a migration.
+ */
+export async function findRecordedUpload(upload: {
+  userId: string;
+  storagePath: string;
+  storageType: ServerRecorded;
+}): Promise<StoredFileRow | null> {
+  const { data, error } = await supabase
+    .from('files')
+    .select()
+    .eq('user_id', upload.userId)
+    .eq('storage_type', upload.storageType)
+    .eq('storage_path', upload.storagePath)
+    .limit(1);
+  if (error) throw new Error(`Could not read the recorded upload: ${error.message}`);
+  return ((data ?? [])[0] as StoredFileRow | undefined) ?? null;
+}
+
+/**
  * Writes the row, with the size the provider reported.
  *
  * The quota is held by the same trigger as before, now counting a number no

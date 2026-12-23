@@ -21,6 +21,13 @@ reasoning behind the larger decisions lives in
   now answer as Cloudinary and the AI routes do when not configured, before
   the token is checked. The three Dropbox routes also get the rate limits
   every other route has, per address and per account; they had none.
+- **A second confirm of an upload no longer destroys the file.** The
+  confirm of a Cloudinary or R2 upload, asked again for the same object,
+  wrote a second row on it, counted twice against the storage; refused
+  (the storage full, the folder since deleted), it went on to destroy the
+  object under the row that still named it. The app confirms once, so
+  nothing showed it. A confirm now answers with the row an earlier one
+  wrote, and asks Cloudinary's Admin API nothing for it.
 
 ### Security
 

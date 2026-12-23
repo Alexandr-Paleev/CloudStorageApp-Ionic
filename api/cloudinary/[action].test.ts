@@ -73,6 +73,12 @@ vi.mock('../../libs/server/src/report', () => ({
 
 import handler from './[action]';
 
+/** The answers a confirm gets from `files`: first the read for a row an
+ *  earlier confirm wrote (none), then the insert's. */
+function notYetRecorded(insert: TableAnswer): TableAnswer[] {
+  return [{ data: [] }, insert];
+}
+
 function withFiles(rows: { storage_path: string }[]) {
   db.client = mockSupabase({ files: { data: rows } as TableAnswer }).client;
 }
@@ -577,7 +583,9 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
   });
 
   it('records the size Cloudinary holds, not one the browser names', async () => {
-    const mock = mockSupabase({ files: { data: [{ id: 'f1', size: 40_000_000 }] } });
+    const mock = mockSupabase({
+      files: notYetRecorded({ data: [{ id: 'f1', size: 40_000_000 }] }),
+    });
     db.client = mock.client;
     const res = mockResponse();
 
@@ -610,7 +618,9 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
 
   it('destroys the asset and answers 413 when the bytes do not fit', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10_000_000, bytes_used: 0 }] } as TableAnswer,
     }).client;
     const res = mockResponse();
@@ -624,7 +634,9 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
 
   it('destroys the asset and answers 400 when the folder is not the caller own', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'violates foreign key', code: '23503' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'violates foreign key', code: '23503' },
+      } as TableAnswer),
     }).client;
     const res = mockResponse();
 
@@ -673,6 +685,30 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
     expect(resource).not.toHaveBeenCalled();
   });
 
+  /* The app confirms once, but a confirm could be asked again. The second
+     one spent an Admin API request and wrote a second row on the same asset,
+     or, refused, destroyed the asset the first row names. */
+  it('answers a second confirm with the row it already wrote, and destroys nothing', async () => {
+    const mock = mockSupabase({
+      files: [
+        { data: [{ id: 'f1', storage_path: ASSET, storage_type: 'cloudinary' }] },
+        { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      ],
+    });
+    db.client = mock.client;
+    const res = mockResponse();
+
+    await handler(confirm(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ id: 'f1' });
+    expect(resource).not.toHaveBeenCalled();
+    expect(destroy).not.toHaveBeenCalled();
+    expect(recorded(mock)).toBeUndefined();
+    expect(mock.calls).toContainEqual({ table: 'files', op: 'eq', args: ['user_id', 'user-1'] });
+    expect(mock.calls).toContainEqual({ table: 'files', op: 'eq', args: ['storage_path', ASSET] });
+  });
+
   it('answers 501 when the server has no Cloudinary secret', async () => {
     delete process.env.CLOUDINARY_API_SECRET;
     const res = mockResponse();
@@ -686,7 +722,7 @@ describe('cloudinary confirm: the server weighs an upload and records it', () =>
     account(TIER_LIMITS.pro.storage_limit, 0);
     for (let i = 0; i < CLOUDINARY_SIGN_LIMIT; i++) await handler(sign(), mockResponse());
 
-    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    db.client = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1' }] }) }).client;
     const res = mockResponse();
     await handler(confirm(), res);
 
@@ -707,7 +743,7 @@ describe('cloudinary confirm: what a failure may say', () => {
      function writes what it catches to the console, which Vercel keeps. */
   it('tells Cloudinary to leave the secret out of a rejection', async () => {
     resource.mockResolvedValue({ bytes: 1, secure_url: 'https://res.cloudinary.com/x' });
-    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    db.client = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1' }] }) }).client;
 
     await handler(confirm(), mockResponse());
 
@@ -740,7 +776,9 @@ describe('cloudinary confirm: what a failure may say', () => {
     resource.mockResolvedValue({ bytes: 40_000_000, secure_url: 'https://res.cloudinary.com/x' });
     destroy.mockRejectedValue({ error: { http_code: 500, message: 'destroy failed' } });
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10_000_000, bytes_used: 0 }] } as TableAnswer,
     }).client;
     const res = mockResponse();
@@ -868,7 +906,7 @@ describe('cloudinary: an upload is claimed until it is confirmed (ADR 0021)', ()
   });
 
   it('settles the claim of what it records, and clears the namespaces it was not confirmed in', async () => {
-    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    db.client = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1' }] }) }).client;
     const res = mockResponse();
 
     await handler(confirm(), res);
@@ -881,7 +919,7 @@ describe('cloudinary: an upload is claimed until it is confirmed (ADR 0021)', ()
   });
 
   it('still records the file when clearing another namespace fails, and reports that', async () => {
-    db.client = mockSupabase({ files: { data: [{ id: 'f1' }] } }).client;
+    db.client = mockSupabase({ files: notYetRecorded({ data: [{ id: 'f1' }] }) }).client;
     destroy.mockRejectedValue({ error: { message: 'destroy failed' } });
     const res = mockResponse();
 
@@ -896,7 +934,9 @@ describe('cloudinary: an upload is claimed until it is confirmed (ADR 0021)', ()
 
   it('destroys a refused upload in every namespace, and settles its claim', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10_000_000, bytes_used: 0 }] } as TableAnswer,
     }).client;
     const res = mockResponse();
@@ -912,7 +952,9 @@ describe('cloudinary: an upload is claimed until it is confirmed (ADR 0021)', ()
 
   it('leaves the claim open when the refused upload could not be destroyed', async () => {
     db.client = mockSupabase({
-      files: { error: { message: 'Storage limit exceeded', code: 'PT413' } } as TableAnswer,
+      files: notYetRecorded({
+        error: { message: 'Storage limit exceeded', code: 'PT413' },
+      } as TableAnswer),
       profiles: { data: [{ storage_limit: 10_000_000, bytes_used: 0 }] } as TableAnswer,
     }).client;
     destroy.mockRejectedValue({ error: { message: 'destroy failed' } });
