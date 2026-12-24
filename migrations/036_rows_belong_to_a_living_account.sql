@@ -44,7 +44,8 @@ COMMIT;
 --   WHERE conname IN ('files_user_id_fkey', 'folders_user_id_fkey');
 --
 -- And a token whose account is gone, inside a transaction that rolls back:
--- both inserts fail with 23503 (foreign_key_violation).
+-- a row of either table is refused with 23503 (foreign_key_violation). The
+-- one for folders:
 --
 --   BEGIN;
 --   SET LOCAL role authenticated;

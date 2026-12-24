@@ -15,6 +15,13 @@ import { readMigrations, splitTop, statements, type Migration } from './migratio
  * and DROP TABLE. A key without a name gets the one Postgres gives it,
  * `<table>_<columns>_fkey`. An account's id kept under another name is not
  * read: `ai_usage.subject` is erased by `forget_ai_usage` (028).
+ *
+ * A cascade from another table is trusted to delete the rows of the account
+ * that table's row belongs to; it is not asked whether the key carries
+ * `user_id`. `file_chunks`' does (022). `file_embeddings` goes with its file
+ * by `file_id` alone, and its own `user_id` is the file's because only the
+ * server writes it, from the file it read for that account: 0 of 21 rows
+ * differed in production on 2026-12-24.
  */
 const RULE = 'AGENTS.md: a table that holds an account id is erased with the account';
 
