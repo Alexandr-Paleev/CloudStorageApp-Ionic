@@ -4,13 +4,15 @@ import { report } from './report';
 /**
  * Erases everything one account owns, in the order the foreign keys demand.
  *
- * `files.user_id` and `folders.user_id` are plain UUID columns with no
- * reference to `auth.users` — only `profiles.id` and
- * `dropbox_connections.user_id` cascade. So deleting the account first would
- * strand every row and every byte it owns, invisibly: the rows stay, RLS keeps
- * matching them against a `auth.uid()` nobody will ever present again, and the
- * bytes stay paid for. The sweep in `api/demo/session.ts` learned this first
- * and this follows the same sequence.
+ * Storage first, then the rows, then the account. Until 036, `files.user_id`
+ * and `folders.user_id` were plain UUID columns, and deleting the account
+ * first stranded every row and every byte it owned, invisibly. Since 036 they
+ * reference `auth.users` with ON DELETE CASCADE, as `profiles.id`,
+ * `dropbox_connections.user_id` and `upload_claims.user_id` do, so a row
+ * written in the last moment of an erase goes with the account. The rows are
+ * still deleted here before it, which keeps an erase whole on a database 036
+ * has not reached. The sweep in `api/demo/session.ts` follows the same
+ * sequence.
  *
  * Every provider stores under a per-user prefix, which is what makes an erase
  * possible at all without walking the rows: `<userId>/` in Supabase Storage,
@@ -206,9 +208,9 @@ export async function eraseAccount(userId: string, deps: EraseDeps): Promise<Era
   }
 
   /* Rows before the user, for the reason at the top of this file. shared_links,
-     file_embeddings and file_chunks cascade from files, and profiles and
-     dropbox_connections cascade from the user, so those five are not named
-     here. */
+     file_embeddings and file_chunks cascade from files, and profiles,
+     dropbox_connections and upload_claims from the user, so those six are not
+     named here. */
   const { error: filesError } = await supabase.from('files').delete().eq('user_id', userId);
   if (filesError) throw new Error(`Failed to delete files: ${filesError.message}`);
 
