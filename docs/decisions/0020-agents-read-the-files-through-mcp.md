@@ -1,6 +1,6 @@
 # 0020 — Agents read the files through MCP, and an agent's token only reads
 
-Proposed · written before the work it decides, like
+Accepted · v4.18.0 · written before the work it decides, like
 [0014](0014-the-public-pages-are-a-second-app.md) and
 [0019](0019-questions-are-answered-from-pieces-of-the-files.md), and amended
 as each piece ships
