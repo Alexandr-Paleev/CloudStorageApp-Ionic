@@ -10,6 +10,20 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Security
+
+- **A file or a folder belongs to an account that exists.** Supabase
+  honours an access token until it expires, up to an hour after its account
+  is deleted, and the policy on `files` and `folders` asks only that the
+  token's id be the row's. With the profile gone, the row limit of 034 and
+  035 fell back to 5,000 and the quota let the row through, so a token
+  outliving its account could write 5,000 files and 5,000 folders that no
+  erase would reach, and the demo, which gives an hour-old account up when
+  it is full, made that repeatable. Migration 036 gives both tables a key
+  to `auth.users` that deletes with the account: such a row is refused, and
+  one written in the last moment of an erase goes with the account. No row
+  in production named an account that was gone.
+
 ## [4.25.6] — 2026-12-23
 
 ### Security
