@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.7] — 2026-12-24
+
 ### Security
 
 - **A file or a folder belongs to an account that exists.** Supabase
@@ -22,7 +24,9 @@ reasoning behind the larger decisions lives in
   it is full, made that repeatable. Migration 036 gives both tables a key
   to `auth.users` that deletes with the account: such a row is refused, and
   one written in the last moment of an erase goes with the account. No row
-  in production named an account that was gone.
+  in production named an account that was gone. Tried in production inside
+  a transaction that rolled back: before 036, a folder and a file for an
+  account that does not exist were accepted; after it, refused (23503).
 - **The checkout's token no longer waits in the git config.**
   `actions/checkout` leaves it there for every step after it, and the job
   that checks a push holds `contents: write` for its badges step alone:
@@ -3834,7 +3838,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.6...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.7...HEAD
+[4.25.7]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.6...v4.25.7
 [4.25.6]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.5...v4.25.6
 [4.25.5]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.4...v4.25.5
 [4.25.4]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.3...v4.25.4
