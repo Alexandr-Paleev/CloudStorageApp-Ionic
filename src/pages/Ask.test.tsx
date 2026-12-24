@@ -324,8 +324,8 @@ describe('Ask', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  /* A demo account's files come indexed: a visitor can see an answer cross
-     languages and cite its file with one tap, before typing anything. */
+  /* A demo account's files come indexed: a visitor can see an answer and
+     cite its file with one tap, before typing anything. */
   it('offers a demo account questions to tap, and asks the one tapped', async () => {
     auth.user = { id: 'user-2', email: 'demo-1763640000000-abc123@example.com' };
     show();
