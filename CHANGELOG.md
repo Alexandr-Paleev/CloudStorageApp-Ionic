@@ -23,6 +23,14 @@ reasoning behind the larger decisions lives in
   to `auth.users` that deletes with the account: such a row is refused, and
   one written in the last moment of an erase goes with the account. No row
   in production named an account that was gone.
+- **The checkout's token no longer waits in the git config.**
+  `actions/checkout` leaves it there for every step after it, and the job
+  that checks a push holds `contents: write` for its badges step alone:
+  `npm ci`, which runs every dependency's install script, could have read
+  it there and pushed with it. Every checkout now says
+  `persist-credentials: false`, and a test holds the workflows to it; the
+  badges step pushes with a token of its own. The token is still in the
+  runner's memory while the job runs, as in any job.
 
 ## [4.25.6] — 2026-12-23
 
