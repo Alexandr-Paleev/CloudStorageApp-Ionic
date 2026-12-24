@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  createdFunction,
+  functionRefs,
+  keyOf,
+  readMigrations,
+  refersTo,
+  statements,
+  type FunctionRef,
+  type Migration,
+} from './migration-sql';
 
 /**
  * AGENTS.md: "A new function gets `EXECUTE` for `anon` and `authenticated`
@@ -21,8 +28,6 @@ import { fileURLToPath } from 'node:url';
  */
 const RULE = "AGENTS.md: a new function's EXECUTE is revoked from the roles by name";
 
-const root = fileURLToPath(new URL('..', import.meta.url));
-
 const ROLES = ['public', 'anon', 'authenticated'] as const;
 type Role = (typeof ROLES)[number];
 const isRole = (r: string): r is Role => (ROLES as readonly string[]).includes(r);
@@ -33,125 +38,6 @@ interface Fn {
   held: Partial<Record<Role, 'revoked' | 'granted'>>;
 }
 
-/** The SQL's statements, comments dropped. A `;` in a string, a quoted name
- *  or a dollar-quoted body does not end one. A backslash escape in an `E'…'`
- *  string is not read: no migration writes one. */
-function statements(sql: string): string[] {
-  const dollar = /\$\w*\$/y;
-  const out: string[] = [];
-  let cur = '';
-  let i = 0;
-  while (i < sql.length) {
-    dollar.lastIndex = i;
-    const tag = dollar.exec(sql)?.[0];
-    const quote =
-      tag ?? (sql.charAt(i) === "'" || sql.charAt(i) === '"' ? sql.charAt(i) : undefined);
-    if (sql.startsWith('--', i)) {
-      const end = sql.indexOf('\n', i);
-      i = end === -1 ? sql.length : end;
-    } else if (sql.startsWith('/*', i)) {
-      const end = sql.indexOf('*/', i + 2);
-      i = end === -1 ? sql.length : end + 2;
-      cur += ' ';
-    } else if (quote) {
-      const end = sql.indexOf(quote, i + quote.length);
-      const stop = end === -1 ? sql.length : end + quote.length;
-      cur += sql.slice(i, stop);
-      i = stop;
-    } else if (sql.charAt(i) === ';') {
-      out.push(cur);
-      cur = '';
-      i++;
-    } else {
-      cur += sql.charAt(i);
-      i++;
-    }
-  }
-  out.push(cur);
-  return out.map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
-}
-
-/** A list split at its top-level commas: `a(1, 2), b` is two parts. */
-function splitTop(list: string): string[] {
-  const parts: string[] = [];
-  let depth = 0;
-  let cur = '';
-  for (const ch of list) {
-    if (ch === '(') depth++;
-    if (ch === ')') depth--;
-    if (ch === ',' && depth === 0) {
-      parts.push(cur);
-      cur = '';
-    } else cur += ch;
-  }
-  parts.push(cur);
-  return parts.map((p) => p.trim()).filter(Boolean);
-}
-
-/** Short names Postgres gives the same type, and words that begin a type of
- *  more than one word (so they are not an argument's name). */
-const ALIASES: Record<string, string> = {
-  int: 'integer',
-  int4: 'integer',
-  int8: 'bigint',
-  int2: 'smallint',
-  bool: 'boolean',
-  float8: 'double precision',
-  float4: 'real',
-  decimal: 'numeric',
-  varchar: 'character varying',
-  timestamptz: 'timestamp with time zone',
-};
-const MULTI_WORD = new Set(['double', 'character', 'timestamp', 'time', 'bit', 'interval']);
-
-/** The argument types that tell a function from its overloads, written one
- *  way: `(n vector(3), m INT DEFAULT 1)` and `(vector, integer)` agree. */
-function signature(args: string): string {
-  return splitTop(args)
-    .flatMap((arg) => {
-      let words = arg
-        .replace(/\s+(?:DEFAULT\b|=).*$/is, '')
-        .split(/\s+/)
-        .filter(Boolean);
-      const mode = words[0]?.toLowerCase() ?? '';
-      if (mode === 'out') return [];
-      if (['in', 'inout', 'variadic'].includes(mode)) words = words.slice(1);
-      if (words.length > 1 && !MULTI_WORD.has(words[0]?.toLowerCase() ?? '')) {
-        words = words.slice(1);
-      }
-      const type = words
-        .join(' ')
-        .toLowerCase()
-        .replace(/\([^)]*\)/g, '')
-        .replace(/^\w+\./, '');
-      const [, base = type, array = ''] = /^(.*?)((?:\[\])*)$/.exec(type) ?? [];
-      return [(ALIASES[base] ?? base) + array];
-    })
-    .join(',');
-}
-
-/** The functions in `public` a list such as `public.f(UUID[], INT), g` names,
- *  each with its signature when the list gives its arguments. */
-function refs(list: string): { name: string; sig?: string }[] {
-  return splitTop(list).flatMap((ref) => {
-    const [, schema = 'public', name, args] =
-      /^(?:(\w+)\.)?(\w+)\s*(?:\((.*)\))?$/s.exec(ref) ?? [];
-    if (!name || schema.toLowerCase() !== 'public') return [];
-    return [{ name: name.toLowerCase(), sig: args === undefined ? undefined : signature(args) }];
-  });
-}
-
-/** What is between the parenthesis at `open` and the one that closes it. */
-function inParens(s: string, open: number): string {
-  let depth = 0;
-  for (let i = open; i < s.length; i++) {
-    if (s.charAt(i) === '(') depth++;
-    if (s.charAt(i) === ')' && --depth === 0) return s.slice(open + 1, i);
-  }
-  return s.slice(open + 1);
-}
-
-const CREATE = /^CREATE (?:OR REPLACE )?FUNCTION ((?:\w+\.)?\w+)\s*(?=\()/i;
 const DROP = /^DROP FUNCTION (?:IF EXISTS )?(.+?)(?: CASCADE| RESTRICT)?$/i;
 const PRIVILEGE =
   /^(REVOKE|GRANT) (?:ALL(?: PRIVILEGES)?|EXECUTE) ON FUNCTION (.+) (?:FROM|TO) (.+?)(?: CASCADE| RESTRICT)?$/i;
@@ -159,30 +45,26 @@ const PRIVILEGE =
 /** Every function in `public` the migrations leave, keyed by name and
  *  signature, with who holds EXECUTE. A reference without arguments means
  *  every function of that name. */
-function readFunctions(migrations: { file: string; sql: string }[]): Map<string, Fn> {
+function readFunctions(migrations: Migration[]): Map<string, Fn> {
   const fns = new Map<string, Fn>();
-  const named = (ref: { name: string; sig?: string }) =>
-    [...fns].filter(([key, fn]) =>
-      ref.sig === undefined ? fn.name === ref.name : key === `${ref.name}(${ref.sig})`
-    );
+  const named = (ref: FunctionRef) => [...fns].filter(([key]) => refersTo(ref, key));
   for (const { file, sql } of migrations) {
     for (const s of statements(sql)) {
-      const head = CREATE.exec(s);
-      if (head?.[1]) {
-        for (const { name, sig } of refs(`${head[1]}(${inParens(s, head[0].length)})`)) {
-          const key = `${name}(${sig ?? ''})`;
-          if (!fns.has(key)) fns.set(key, { name, file, held: {} });
-        }
+      const created = createdFunction(s);
+      if (created) {
+        // CREATE OR REPLACE keeps what was granted on the function it replaces.
+        const key = keyOf(created);
+        if (!fns.has(key)) fns.set(key, { name: created.name, file, held: {} });
         continue;
       }
       const [, dropped] = DROP.exec(s) ?? [];
       if (dropped) {
-        for (const ref of refs(dropped)) for (const [key] of named(ref)) fns.delete(key);
+        for (const ref of functionRefs(dropped)) for (const [key] of named(ref)) fns.delete(key);
         continue;
       }
       const [, verb, list, roles] = PRIVILEGE.exec(s) ?? [];
       if (!verb || !list || !roles) continue;
-      for (const ref of refs(list)) {
+      for (const ref of functionRefs(list)) {
         for (const [, fn] of named(ref)) {
           for (const role of roles.split(',').map((r) => r.trim().toLowerCase())) {
             if (isRole(role)) {
@@ -197,7 +79,7 @@ function readFunctions(migrations: { file: string; sql: string }[]): Map<string,
 }
 
 /** What the migrations leave out of the rule, one line per problem. */
-function functionGrantGaps(migrations: { file: string; sql: string }[]): string[] {
+function functionGrantGaps(migrations: Migration[]): string[] {
   return [...readFunctions(migrations)].flatMap(([key, { file, held }]) => {
     const problems: string[] = [];
     const open = (['public', 'anon'] as const).filter((r) => held[r] !== 'revoked');
@@ -213,18 +95,9 @@ function functionGrantGaps(migrations: { file: string; sql: string }[]): string[
   });
 }
 
-/** Every migration, in the order they are applied. */
-function migrations(): { file: string; sql: string }[] {
-  const dir = join(root, 'migrations');
-  return readdirSync(dir)
-    .filter((f) => /^\d{3}_.*\.sql$/.test(f))
-    .sort()
-    .map((f) => ({ file: `migrations/${f}`, sql: readFileSync(join(dir, f), 'utf8') }));
-}
-
 describe("a function's EXECUTE", () => {
   it('is revoked from PUBLIC and anon by name, and decided for authenticated', () => {
-    const all = migrations();
+    const all = readMigrations();
     const fns = readFunctions(all);
     // A reader that found no function would pass for no reason: 24 on 2026-12-24.
     expect(fns.size).toBeGreaterThanOrEqual(24);
