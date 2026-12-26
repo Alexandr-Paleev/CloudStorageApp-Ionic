@@ -32,7 +32,8 @@ conclusions were wrong and how that was caught.
    it. Done means `lint`, `typecheck`, the unit tests, the build, the Python
    tests for a change in `evals/`, and `gitleaks` over the changed files.
 5. **CI decides the merge:** the unit tests and the Playwright run are
-   required; the evals, CodeQL and gitleaks run on every push and are read.
+   required; the evals (every push to a branch), CodeQL and gitleaks (pull
+   requests, pushes to `main`, every Monday) are not, but are read.
 
 What the app and the eval must agree on (the message a model is sent, the
 search floors, the chunking, the daily limits) is written once, in
