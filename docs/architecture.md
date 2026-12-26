@@ -199,8 +199,9 @@ rather than a page.
 
 `npm run size` measures what `dist/index.html` actually pulls in — the entry
 script, every preloaded chunk, every stylesheet — and fails when it grows past
-a ceiling set just above today's figure. It runs on every push and prints the
-table onto the run page:
+a ceiling set just above today's figure. It runs on every push to `main`, and on
+a branch when Nx finds the app affected (`scripts/ci-affected.mjs`), and prints
+the table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
