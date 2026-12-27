@@ -10,6 +10,17 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- **A file uploaded from a Mac is found by its name.** macOS often stores
+  "ё", "й" or "é" in a file name as a letter and a separate mark, and a
+  keyboard types one character. They look the same and Postgres compares
+  them as different, so "Счёт.pdf" was in the list and a search for "счёт"
+  found nothing. Uploading, renaming and creating a folder now write the
+  composed form, and a search by name sends it. A name stored in the other
+  form before this is not rewritten: such a file is found again after it is
+  renamed.
+
 ## [4.25.7] — 2026-12-24
 
 ### Security

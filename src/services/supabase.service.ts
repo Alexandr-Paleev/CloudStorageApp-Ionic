@@ -39,7 +39,8 @@ const supabaseService = {
     }
 
     if (search && search.trim()) {
-      query = query.ilike('name', `%${escapeLike(search.trim())}%`);
+      // Composed, as names are written (validateAndSanitizeName).
+      query = query.ilike('name', `%${escapeLike(search.trim().normalize('NFC'))}%`);
     }
 
     if (group === 'images') {
