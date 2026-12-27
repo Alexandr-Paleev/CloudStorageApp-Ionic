@@ -3,9 +3,18 @@ import * as z from 'zod/mini';
 import { isSafeHttpUrl } from '@cloud-storage/core/safe-url';
 import { MAX_NAME_LENGTH, STORAGE_TYPES } from '@cloud-storage/core/file-rules';
 
+/* Composed (NFC) first. macOS often stores "ё" in a file name as two code
+   points, a keyboard types one, and Postgres compares code points: the file
+   was in the list and a search for its name did not find it. `getFiles`
+   composes the term the same way. */
 const sanitizeFileName = (name: string): string => {
-  // eslint-disable-next-line no-control-regex
-  return name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim();
+  return (
+    name
+      .normalize('NFC')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .trim()
+  );
 };
 
 const validateFileName = (name: string): boolean => {
