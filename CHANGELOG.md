@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.25.8] — 2026-12-27
+
 ### Fixed
 
 - **A file uploaded from a Mac is found by its name.** macOS often stores
@@ -3849,7 +3851,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.7...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.8...HEAD
+[4.25.8]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.7...v4.25.8
 [4.25.7]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.6...v4.25.7
 [4.25.6]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.5...v4.25.6
 [4.25.5]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.4...v4.25.5
