@@ -92,7 +92,7 @@ render — and the banner says the deletion has not reached the server yet:
   they only read: search, ask, list. The account page takes one back
   ([Connect an assistant](../README.md#-connect-an-assistant))
 - ✅ Nested folders with a breadcrumb path back to any level; folders can be renamed and deleted
-- ✅ PDF and image preview
+- ✅ PDF, image and text preview
 - ✅ File renaming and deletion — removed from the provider, not just from the list
 - ✅ A file in Google Drive can be deleted after Drive's one-hour token has run out: the
   app asks to connect Drive again and deletes it there, or takes it off the list and

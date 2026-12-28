@@ -10,6 +10,12 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **A text file is shown on its page.** Text, Markdown, CSV and JSON up to
+  1 MB were "No preview", three of the demo's own documents among them. The
+  file is shown as text and never run, an HTML file included.
+
 ### Fixed
 
 - **A deletion on a slow connection is not reported as lost.** One slower

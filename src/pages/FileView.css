@@ -52,6 +52,21 @@
   border: none;
 }
 
+.preview-text {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 16px;
+  overflow: auto;
+  background: #fff;
+  color: #1e293b;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .preview-placeholder {
   text-align: center;
   opacity: 0.6;
