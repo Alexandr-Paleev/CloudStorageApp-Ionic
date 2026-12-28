@@ -23,6 +23,8 @@ vi.mock('./supabase.service', () => ({
     getTotalStorageUsed: vi.fn(),
     getFileMetadata: vi.fn(),
     deleteFileMetadata: vi.fn(),
+    getAllFolders: vi.fn(),
+    updateFileMetadata: vi.fn(),
     getFolders: vi.fn(),
     getFiles: vi.fn(),
     deleteFolderRow: vi.fn(),
@@ -674,6 +676,29 @@ describe('deleteFolder', () => {
       const folders = vi.mocked(supabaseService.deleteFolderRow).mock.calls.map(([id]) => id);
       expect(folders).toEqual(['folder-2', 'folder-1']);
     });
+  });
+});
+
+describe('moving a file', () => {
+  it('changes the folder and nothing else', async () => {
+    vi.mocked(supabaseService.updateFileMetadata).mockResolvedValue(undefined as never);
+    await storageService.moveFile('file-1', 'user-1', null);
+    expect(supabaseService.updateFileMetadata).toHaveBeenCalledWith('file-1', 'user-1', {
+      folder_id: null,
+    });
+  });
+
+  it('offers the folders by path, in order', async () => {
+    vi.mocked(supabaseService.getAllFolders).mockResolvedValue([
+      { id: 'b', name: '2026', parent_id: 'a' },
+      { id: 'c', name: 'Home', parent_id: null },
+      { id: 'a', name: 'Taxes', parent_id: null },
+    ]);
+    await expect(storageService.listFolderPaths('user-1')).resolves.toEqual([
+      { id: 'c', path: 'Home' },
+      { id: 'a', path: 'Taxes' },
+      { id: 'b', path: 'Taxes/2026' },
+    ]);
   });
 });
 

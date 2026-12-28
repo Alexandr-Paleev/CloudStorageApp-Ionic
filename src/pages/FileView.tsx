@@ -21,6 +21,7 @@ import {
   IonRow,
   IonCol,
   IonText,
+  type AlertInput,
 } from '@ionic/react';
 import {
   createOutline,
@@ -35,6 +36,7 @@ import {
   documentTextOutline,
   cloudDownloadOutline,
   openOutline,
+  folderOpenOutline,
 } from 'ionicons/icons';
 import { useAuth } from '../contexts/AuthContext';
 import { useOfflineQueue } from '../hooks/useOfflineQueue';
@@ -42,6 +44,7 @@ import OfflineQueueBanner from '../components/OfflineQueueBanner';
 import storageService from '../services/storage.service';
 import shareService from '../services/share.service';
 import googleDriveAuthService, { needsDriveConnected } from '../services/googledrive-auth.service';
+import MoveFileDialog, { placesFor } from '../components/MoveFileDialog';
 import PdfFrame from '../components/PdfFrame';
 import ReconnectDriveDialog from '../components/ReconnectDriveDialog';
 import ShareLinks from '../components/ShareLinks';
@@ -242,6 +245,36 @@ const FileView: React.FC = () => {
       filesChanged(queryClient, user?.id);
       setShowRenameModal(false);
     },
+  });
+
+  const [places, setPlaces] = useState<AlertInput[] | null>(null);
+  const failed = (message: string) => setCopyToast({ show: true, message, color: 'danger' });
+
+  /* The folders first, then the question: a list that arrived under an open
+     dialog would clear what was chosen in it. */
+  const handleMove = async () => {
+    if (!user?.id) return;
+    try {
+      setPlaces(placesFor(await storageService.listFolderPaths(user.id), file?.folder_id));
+    } catch {
+      failed('Failed to read your folders');
+    }
+  };
+
+  /* Not through the offline queue: the folder can be gone by the time the
+     network is back. */
+  const moveMutation = useMutation({
+    mutationFn: (folderId: string | null) => {
+      if (!fileId) throw new Error('File ID is required');
+      if (!user?.id) throw new Error('User not authenticated');
+      return storageService.moveFile(fileId, user.id, folderId);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['file', fileId, user?.id] });
+      filesChanged(queryClient, user?.id);
+      setCopyToast({ show: true, message: 'Moved', color: 'success' });
+    },
+    onError: () => failed('Failed to move'),
   });
 
   const handleRename = () => {
@@ -582,6 +615,18 @@ const FileView: React.FC = () => {
                     <IonButton
                       expand="block"
                       fill="outline"
+                      onClick={handleMove}
+                      disabled={moveMutation.isPending}
+                      className="action-button"
+                    >
+                      <IonIcon icon={folderOpenOutline} aria-hidden="true" />
+                      <span className="action-button-label">Move</span>
+                    </IonButton>
+                  </IonCol>
+                  <IonCol size="6">
+                    <IonButton
+                      expand="block"
+                      fill="outline"
                       color="danger"
                       onClick={handleDelete}
                       disabled={deleteMutation.isPending}
@@ -754,6 +799,12 @@ const FileView: React.FC = () => {
             </div>
           </IonContent>
         </IonModal>
+
+        <MoveFileDialog
+          places={places}
+          onDismiss={() => setPlaces(null)}
+          onMove={(folderId) => moveMutation.mutate(folderId)}
+        />
 
         <ReconnectDriveDialog
           blocked={driveBlocked ? 'file' : null}

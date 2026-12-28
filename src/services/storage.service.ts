@@ -11,6 +11,7 @@ import r2Service from './r2.service';
 import { needsDriveConnected } from './googledrive-auth.service';
 import type { PendingUpload } from './upload-store';
 import { isSearching, type FileQuery } from '../utils/file-query';
+import { folderPaths } from '@cloud-storage/core/folder-paths';
 import { isHostedProvider } from '@cloud-storage/core/stored-path';
 import type { IStorageProvider, StorageUploadResult } from '../providers/storage.provider';
 
@@ -379,6 +380,21 @@ const storageService = {
     const sanitizedName = validateAndSanitizeName(name);
 
     await supabaseService.updateFileMetadata(fileId, userId, { name: sanitizedName });
+  },
+
+  /** Puts a file in another folder, or at the top with null. Only the row
+   *  changes: where the bytes are has nothing to do with folders. */
+  async moveFile(fileId: string, userId: string, folderId: string | null): Promise<void> {
+    await supabaseService.updateFileMetadata(fileId, userId, { folder_id: folderId });
+  },
+
+  /** Every folder with its path, "Taxes/2026", in the order of the paths. */
+  async listFolderPaths(userId: string): Promise<{ id: string; path: string }[]> {
+    const folders = await supabaseService.getAllFolders(userId);
+    const rows = folders.map((f) => ({ id: f.id!, name: f.name, parent_id: f.parent_id ?? null }));
+    return [...folderPaths(rows)]
+      .map(([id, path]) => ({ id, path }))
+      .sort((a, b) => a.path.localeCompare(b.path));
   },
 
   /**

@@ -24,6 +24,8 @@ const {
   renameFile,
   deleteFile,
   forgetFile,
+  moveFile,
+  listFolderPaths,
   createLink,
   listLinks,
   revokeLink,
@@ -36,6 +38,8 @@ const {
   renameFile: vi.fn(),
   deleteFile: vi.fn(),
   forgetFile: vi.fn(),
+  moveFile: vi.fn(),
+  listFolderPaths: vi.fn(),
   createLink: vi.fn(),
   listLinks: vi.fn(),
   revokeLink: vi.fn(),
@@ -55,6 +59,8 @@ vi.mock('../services/storage.service', () => ({
     renameFile: (...a: unknown[]) => renameFile(...a),
     deleteFile: (...a: unknown[]) => deleteFile(...a),
     forgetFile: (...a: unknown[]) => forgetFile(...a),
+    moveFile: (...a: unknown[]) => moveFile(...a),
+    listFolderPaths: (...a: unknown[]) => listFolderPaths(...a),
   },
 }));
 
@@ -445,6 +451,66 @@ describe('FileView', () => {
       await waitFor(() => expect(tab.location.href).toBe('https://cdn.example.com/new'));
       clock.mockRestore();
       opened.mockRestore();
+    });
+  });
+
+  describe('moving to another folder', () => {
+    const dialog = () => overlay('ion-alert', 'Move to');
+    const FOLDERS = [
+      { id: 'taxes', path: 'Taxes' },
+      { id: 'y2026', path: 'Taxes/2026' },
+    ];
+
+    async function openDialog() {
+      const shown = show();
+      await screen.findByText('report.pdf');
+      fireEvent.click(ionButtonByText('Move'));
+      await waitFor(() => expect(dialog().isOpen).toBe(true));
+      return shown;
+    }
+
+    beforeEach(() => {
+      getFileMetadata.mockResolvedValue({ ...FILE, folder_id: 'taxes' });
+      listFolderPaths.mockResolvedValue(FOLDERS);
+      moveFile.mockResolvedValue(undefined);
+    });
+
+    it('offers every folder by its path, with the one the file is in chosen', async () => {
+      await openDialog();
+      expect(dialog().inputs).toMatchObject([
+        { label: 'My Files', value: '', checked: false },
+        { label: 'Taxes', value: 'taxes', checked: true },
+        { label: 'Taxes/2026', value: 'y2026', checked: false },
+      ]);
+      expect(whereHotjarWouldRead('Taxes')).toEqual([]);
+    });
+
+    it.each([
+      ['a folder', 'y2026', 'y2026'],
+      ['the top', '', null],
+    ])('moves it to %s, and asks again for every list it was in', async (_to, value, folderId) => {
+      const { searchIsStale } = await openDialog();
+      press(dialog(), 'Move', value);
+
+      await waitFor(() => expect(moveFile).toHaveBeenCalledWith('file-1', 'user-1', folderId));
+      await waitFor(() => expect(searchIsStale()).toBe(true));
+    });
+
+    it('does nothing for the folder it is in', async () => {
+      await openDialog();
+      press(dialog(), 'Move', 'taxes');
+      expect(moveFile).not.toHaveBeenCalled();
+    });
+
+    it('says when it could not be moved', async () => {
+      moveFile.mockRejectedValue({ code: '23503', message: 'violates foreign key' });
+      await openDialog();
+      press(dialog(), 'Move', 'y2026');
+      await waitFor(() =>
+        expect(overlays('ion-toast').some((t) => t.isOpen && t.message === 'Failed to move')).toBe(
+          true
+        )
+      );
     });
   });
 
