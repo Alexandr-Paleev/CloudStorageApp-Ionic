@@ -12,6 +12,12 @@ reasoning behind the larger decisions lives in
 
 ### Added
 
+- **The dates ahead in your files, on the dashboard.** A lease that ends, a
+  flight, the day a bill is charged: the soonest is said in one line, which
+  opens to all of them, each with the file's own words and an "Add to
+  calendar". Found in the files that are indexed, in English, Spanish and
+  Russian, by the shape of a date: no model is asked, and a date that can be
+  read both ways, 03/04/2027, is left out.
 - **A text file is shown on its page.** Text, Markdown, CSV and JSON up to
   1 MB were "No preview", three of the demo's own documents among them. The
   file is shown as text and never run, an HTML file included.

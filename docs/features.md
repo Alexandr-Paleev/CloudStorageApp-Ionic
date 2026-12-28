@@ -87,6 +87,9 @@ render — and the banner says the deletion has not reached the server yet:
   claim citing the piece it comes from, in the language you asked in. Free on
   Workers AI for any account, the demo's included, within a daily limit
   ([ADR 0019](decisions/0019-questions-are-answered-from-pieces-of-the-files.md))
+- ✅ **The dates ahead in your files.** The dashboard says the next one, a lease
+  that ends or the day a bill is charged, with the file's own words and a file
+  for your calendar. It reads what is indexed and asks no model
 - ✅ **Your assistant can read them too.** Claude and other assistants connect
   over MCP after you let them in, on a page that says what they may do, and
   they only read: search, ask, list. The account page takes one back

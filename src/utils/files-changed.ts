@@ -9,7 +9,7 @@ import type { QueryClient } from '@tanstack/react-query';
  * files joins it here.
  */
 export function filesChanged(queryClient: QueryClient, userId: string | undefined): void {
-  for (const query of ['items', 'storageSize', 'smart-search', 'unindexed']) {
+  for (const query of ['items', 'storageSize', 'smart-search', 'unindexed', 'dates-ahead']) {
     void queryClient.invalidateQueries({ queryKey: [query, userId] });
   }
 }

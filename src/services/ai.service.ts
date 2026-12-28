@@ -3,6 +3,7 @@ import { apiUrl } from '../utils/api.utils';
 import { HttpError, httpErrorFrom } from '../utils/http.utils';
 import { SEARCH_RESULTS, searchFloor, toVectorLiteral } from '@cloud-storage/core/ai';
 import type { FileMetadata } from '../schemas/file.schema';
+import { yearsAhead, type Day, type Piece } from '../utils/dates-ahead';
 import * as Sentry from '../observability/sentry';
 
 /**
@@ -233,6 +234,33 @@ const aiService = {
 
     const done = new Set(indexed.map((row) => row.file_id));
     return files.filter((file) => !done.has(file.id));
+  },
+
+  /**
+   * The pieces of this account's files that name a year from now on, for
+   * utils/dates-ahead to find the dates in. Read under the account's own
+   * session, and only what is indexed has pieces.
+   */
+  async piecesWithDates(userId: string, from: Day): Promise<Piece[]> {
+    type Row = { file_id: string; content: string; files: { name: string } };
+    const rows = await readAll<Row>(
+      (first, last) =>
+        supabase
+          .from('file_chunks')
+          .select('file_id, content, files!inner(name)', { count: 'exact' })
+          .eq('user_id', userId)
+          .filter('content', 'match', yearsAhead(from))
+          .order('file_id')
+          .order('chunk_index')
+          /* One file for a piece; without the schema's types the client
+             takes any embedded table for a list. */
+          .range(first, last) as unknown as Page<Row>
+    );
+    return rows.map((row) => ({
+      fileId: row.file_id,
+      fileName: row.files.name,
+      content: row.content,
+    }));
   },
 
   /**
