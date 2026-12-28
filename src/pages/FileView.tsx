@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router';
+import { isSafeHttpUrl } from '@cloud-storage/core/safe-url';
 import { useId, useRef, useState } from 'react';
 import {
   IonContent,
@@ -45,6 +46,7 @@ import PdfFrame from '../components/PdfFrame';
 import ReconnectDriveDialog from '../components/ReconnectDriveDialog';
 import ShareLinks from '../components/ShareLinks';
 import { FileMetadata } from '../schemas/file.schema';
+import { filesChanged } from '../utils/files-changed';
 import { formatFileSize, formatDateTime } from '../utils/format.utils';
 import { offerSystemShare, warnFeedback } from '../native/shell';
 import './FileView.css';
@@ -60,6 +62,9 @@ const OPENED_IN_PLACE: Record<string, string> = {
   googledrive: 'Google Drive',
   dropbox: 'Dropbox',
 };
+
+/** R2 and Supabase Storage sign an address for an hour; ten minutes spare. */
+const ADDRESS_GOOD_FOR_MS = 50 * 60 * 1000;
 
 const FileView: React.FC = () => {
   const { fileId } = useParams<{ fileId: string }>();
@@ -97,6 +102,7 @@ const FileView: React.FC = () => {
   const {
     data: file,
     isLoading,
+    dataUpdatedAt,
     refetch,
   } = useQuery<FileMetadata | null>({
     queryKey: ['file', fileId, user?.id],
@@ -124,6 +130,12 @@ const FileView: React.FC = () => {
     void refetch();
   };
 
+  /** The file is off the list: back to where it was listed. */
+  const leaveDeleted = () => {
+    filesChanged(queryClient, user?.id);
+    navigate(file?.folder_id ? `/dashboard/${file.folder_id}` : '/dashboard');
+  };
+
   const deleteMutation = useMutation({
     mutationFn: () => {
       if (!fileId) throw new Error('File ID is required');
@@ -141,16 +153,7 @@ const FileView: React.FC = () => {
        the chance if the attempt is actually made. */
     networkMode: 'always' as const,
 
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['storageSize', user?.id] });
-      /* A search by meaning keeps its answer for a minute (useFileListing),
-         and a file deleted here stayed in it for that long, leading nowhere;
-         renamed, it kept its old name there. The dashboard's deletions ask it
-         again too (useStorageMutations). */
-      queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
-      navigate('/dashboard');
-    },
+    onSuccess: leaveDeleted,
   });
 
   /* The deletion stopped because Google Drive is not connected any more
@@ -168,11 +171,7 @@ const FileView: React.FC = () => {
       if (!user?.id) throw new Error('User not authenticated');
       return storageService.forgetFile(fileId, user.id);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
-      navigate('/dashboard');
-    },
+    onSuccess: leaveDeleted,
   });
 
   /* Asked in the press itself, as the upload page asks it, so the window
@@ -213,8 +212,7 @@ const FileView: React.FC = () => {
 
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['file', fileId, user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
-      queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
+      filesChanged(queryClient, user?.id);
       setShowRenameModal(false);
     },
   });
@@ -244,11 +242,23 @@ const FileView: React.FC = () => {
     return file.download_url;
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     const url = getDownloadUrl();
-    if (url) {
+    if (!url) return;
+    if (Date.now() - dataUpdatedAt < ADDRESS_GOOD_FOR_MS) {
       window.open(url, '_blank');
+      return;
     }
+
+    /* The page stood open past the signature's hour, and the address opened
+       an error. The tab is opened in the press and sent on once there is a
+       new address: opened after the wait, it is a pop-up, and Safari stops it. */
+    const tab = window.open('', '_blank');
+    const { data: fresh } = await refetch();
+    const address = fresh?.download_url ?? url;
+    // The blank tab is of the page's own origin, as PdfFrame's frame is.
+    if (tab && isSafeHttpUrl(address)) tab.location.href = address;
+    else window.open(address, '_blank');
   };
 
   /**
@@ -302,7 +312,14 @@ const FileView: React.FC = () => {
         color: 'success',
       });
     } catch {
-      setCopyToast({ show: true, message: 'Failed to copy link', color: 'danger' });
+      /* The link was made. Safari lets a page copy only for a moment after a
+         press, and making the link can outlast it; the next press has the
+         link already. */
+      setCopyToast({
+        show: true,
+        message: 'The link is ready, but was not copied. Press Copy Link again.',
+        color: 'danger',
+      });
     }
   };
 
@@ -719,7 +736,12 @@ const FileView: React.FC = () => {
         <IonToast
           isOpen={deleteFailed || leaveInDriveMutation.isError || renameMutation.isError}
           message={
-            deleteFailed || leaveInDriveMutation.isError ? 'Failed to delete' : 'Failed to rename'
+            deleteFailed || leaveInDriveMutation.isError
+              ? 'Failed to delete'
+              : /* What the name breaks, in the rule's own words. */
+                renameMutation.error?.name === 'NameRuleError'
+                ? renameMutation.error.message
+                : 'Failed to rename'
           }
           duration={3000}
           color="danger"

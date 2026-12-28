@@ -182,6 +182,7 @@ describe('useStorageMutations', () => {
         meter: ['storageSize', 'user-1'],
         breadcrumbs: ['folderPath', 'user-1', 'work'],
         smartSearch: ['smart-search', 'user-1', 'invoice'],
+        notIndexed: ['unindexed', 'user-1', 'bge-m3'],
       };
       for (const key of Object.values(entries)) queryClient.setQueryData(key, {});
       return () =>
@@ -206,6 +207,7 @@ describe('useStorageMutations', () => {
         meter: false,
         breadcrumbs: true,
         smartSearch: false,
+        notIndexed: false,
       });
     });
 
@@ -236,6 +238,7 @@ describe('useStorageMutations', () => {
         anotherFoldersListing: true,
         meter: true,
         smartSearch: true,
+        notIndexed: true,
       });
     });
 
@@ -253,6 +256,7 @@ describe('useStorageMutations', () => {
         anotherFoldersListing: true,
         meter: true,
         smartSearch: true,
+        notIndexed: true,
       });
     });
 

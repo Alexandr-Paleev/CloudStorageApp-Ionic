@@ -10,6 +10,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import * as Sentry from '../observability/sentry';
+import { filesChanged } from '../utils/files-changed';
 import {
   NotSignedIn,
   REQUEST_DEADLINE_MS,
@@ -101,7 +102,15 @@ function useOfflineQueueState() {
         case 'renameFile':
           return storageService.renameFile(op.fileId, userId, op.name);
         case 'deleteFile':
-          return storageService.deleteFile(op.fileId, userId);
+          try {
+            return await storageService.deleteFile(op.fileId, userId);
+          } catch (error) {
+            /* A deletion slower than the deadline is queued while it is still
+               running, and then finishes. Sent again it fails, for want of
+               the file it is about, and that is the state it was after. */
+            if ((await storageService.getFileMetadata(op.fileId, userId)) === null) return;
+            throw error;
+          }
         case 'renameFolder':
           await storageService.renameFolder(op.folderId, userId, op.name);
           return;
@@ -137,10 +146,11 @@ function useOfflineQueueState() {
       }
 
       if (result.sent > 0 || result.failed > 0) {
-        queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
-        queryClient.invalidateQueries({ queryKey: ['storageSize', user?.id] });
-        /* Renaming a folder changes the breadcrumb bar and the page title, and
-           neither lives in the items query. */
+        filesChanged(queryClient, user?.id);
+        /* The names on the file's own page, on the breadcrumb bar and in the
+           page title, none of which live in the items query. The queue covered
+           the old ones while the change was in it, and it is not any more. */
+        queryClient.invalidateQueries({ queryKey: ['file'] });
         queryClient.invalidateQueries({ queryKey: ['folder'] });
         queryClient.invalidateQueries({ queryKey: ['folderPath'] });
       }
