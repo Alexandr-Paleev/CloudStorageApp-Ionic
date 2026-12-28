@@ -32,6 +32,12 @@ const table = (rows: Record<string, unknown>[], { maxRows = 1000 } = {}) => {
         kept.filter((row) => row[column] === value),
         window
       ),
+    // PostgREST's `match`, the one operator asked for here.
+    filter: (column: string, _match: string, pattern: string) =>
+      query(
+        kept.filter((row) => new RegExp(pattern).test(String(row[column]))),
+        window
+      ),
     order: (column: string) =>
       query(
         [...kept].sort((a, b) => String(a[column]).localeCompare(String(b[column]))),
@@ -188,6 +194,30 @@ describe('indexMany', () => {
     expect(result).toEqual({ indexed: 1, skipped: 0, failed: 0, skips: [], stopped: said });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(Sentry.captureException).not.toHaveBeenCalled();
+  });
+});
+
+describe('piecesWithDates', () => {
+  it("reads this account's pieces that name a year from now on, with their file's name", async () => {
+    const piece = (content: string, user_id = 'user-1') => ({
+      file_id: 'f1',
+      chunk_index: 0,
+      user_id,
+      content,
+      files: { name: 'lease.txt' },
+    });
+    from.mockReturnValue(
+      table([
+        piece('ends 31 January 2027'),
+        piece('signed 1 February 2024'),
+        piece('ends 31 May 2027', 'user-2'),
+      ])
+    );
+
+    await expect(aiService.piecesWithDates('user-1', '2026-12-28')).resolves.toEqual([
+      { fileId: 'f1', fileName: 'lease.txt', content: 'ends 31 January 2027' },
+    ]);
+    expect(from).toHaveBeenCalledWith('file_chunks');
   });
 });
 

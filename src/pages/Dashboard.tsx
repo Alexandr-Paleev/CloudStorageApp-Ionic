@@ -11,6 +11,7 @@ import {
 } from '@ionic/react';
 import { add, createOutline } from 'ionicons/icons';
 import DashboardHeader from '../components/DashboardHeader';
+import DatesAhead from '../components/DatesAhead';
 import DeleteFileDialog from '../components/DeleteFileDialog';
 import FileFilters, { type FileFiltersValue } from '../components/FileFilters';
 import FileList from '../components/FileList';
@@ -190,6 +191,9 @@ const Dashboard: React.FC = () => {
               </IonButton>
             </div>
           )}
+
+          {/* Of all the files, so at the top of them and not over a search. */}
+          {smartSearchIsOffered() && !folderId && !searching && <DatesAhead />}
 
           {(pending?.length ?? 0) > 0 && (
             <div className="smart-index-row">

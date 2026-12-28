@@ -33,13 +33,15 @@ const { getItems, deleteFile, createFolder, getUserStorageSize, profile, runOrQu
     ops: [] as unknown[],
   }));
 
-const { smartSearch, indexModel, unindexedFiles, indexMany, deployment } = vi.hoisted(() => ({
-  smartSearch: vi.fn(),
-  indexModel: vi.fn(),
-  unindexedFiles: vi.fn(),
-  indexMany: vi.fn(),
-  deployment: { offersSmartSearch: false },
-}));
+const { smartSearch, indexModel, unindexedFiles, indexMany, piecesWithDates, deployment } =
+  vi.hoisted(() => ({
+    smartSearch: vi.fn(),
+    indexModel: vi.fn(),
+    unindexedFiles: vi.fn(),
+    indexMany: vi.fn(),
+    piecesWithDates: vi.fn(),
+    deployment: { offersSmartSearch: false },
+  }));
 
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1', email: 'someone@example.com' } }),
@@ -81,7 +83,7 @@ vi.mock('../services/mutation-queue', async () => {
 vi.mock('../hooks/useProfile', () => ({ useProfile: () => profile }));
 vi.mock('../services/auth.service', () => ({ authService: { logout: vi.fn() } }));
 vi.mock('../services/ai.service', () => ({
-  default: { smartSearch, indexModel, unindexedFiles, indexMany },
+  default: { smartSearch, indexModel, unindexedFiles, indexMany, piecesWithDates },
 }));
 vi.mock('../utils/smart-search.utils', () => ({
   smartSearchIsOffered: () => deployment.offersSmartSearch,
@@ -124,6 +126,7 @@ beforeEach(() => {
   profile.profile = { tier: 'free', storage_limit: 500 * MB, allowed_providers: ['r2'] };
   getItems.mockResolvedValue({ files: [], folders: [] });
   getUserStorageSize.mockResolvedValue(0);
+  piecesWithDates.mockResolvedValue([]);
   runOrQueue.mockImplementation((_op: unknown, run: () => Promise<unknown>) => run());
 });
 
@@ -493,5 +496,70 @@ describe('Dashboard and what Sentry may be told', () => {
     expect(await screen.findByText('payslip-march.pdf')).toBeInTheDocument();
     expect(whereSentryWouldRead('payslip-march')).toEqual([]);
     expect(whereSentryWouldRead('Medical letters')).toEqual([]);
+  });
+});
+
+describe('the dates ahead in the files', () => {
+  const LEASE = { fileId: 'f1', fileName: 'Lease.txt', content: 'Ends on 31 January 2099.' };
+  const row = () => screen.findByTestId('dates-ahead');
+
+  beforeEach(() => {
+    deployment.offersSmartSearch = true;
+    piecesWithDates.mockResolvedValue([LEASE]);
+  });
+
+  it('says the soonest, and opens to each with the words of its file', async () => {
+    piecesWithDates.mockResolvedValue([
+      LEASE,
+      { fileId: 'f2', fileName: 'Bill.txt', content: 'Charged on 2 January 2099' },
+    ]);
+    show();
+
+    const summary = (await row()).querySelector('summary')!.textContent;
+    expect(summary).toMatch(/Next date in your files: .*2.*2099, in \d+ days \(1 more\)/);
+    expect(screen.getByText('“Ends on 31 January 2099.”')).toBeInTheDocument();
+  });
+
+  it('is not there without a date, over a search, in a folder, or where nothing is indexed', async () => {
+    piecesWithDates.mockResolvedValue([]);
+    const { unmount } = show();
+    await waitFor(() => expect(piecesWithDates).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('dates-ahead')).toBeNull();
+    unmount();
+
+    show('/dashboard/folder-9').unmount();
+    deployment.offersSmartSearch = false;
+    show();
+    expect(piecesWithDates).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves one to a calendar under a name that is not the file’s', async () => {
+    const saved: { name: string; body: Blob }[] = [];
+    let body: Blob;
+    vi.stubGlobal('URL', {
+      createObjectURL: (blob: Blob) => ((body = blob), 'blob:date'),
+      revokeObjectURL: vi.fn(),
+    });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement
+    ) {
+      saved.push({ name: this.download, body });
+    });
+    show();
+    await row();
+
+    fireEvent.click(ionButtonByText('Add to calendar'));
+
+    expect(saved[0]!.name).toBe('date.ics');
+    expect(saved[0]!.body.type).toBe('text/calendar');
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps the name and the words of a file from Hotjar', async () => {
+    show();
+    await row();
+    expect(whereHotjarWouldRead('Lease.txt')).toEqual([]);
+    expect(whereHotjarWouldRead('Ends on 31')).toEqual([]);
   });
 });

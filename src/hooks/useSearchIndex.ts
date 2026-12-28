@@ -115,6 +115,7 @@ export function useSearchIndex({ enabled, onProblem, onNotice }: SearchIndexOpti
 
       await queryClient.invalidateQueries({ queryKey: ['unindexed', user?.id] });
       await queryClient.invalidateQueries({ queryKey: ['smart-search'] });
+      await queryClient.invalidateQueries({ queryKey: ['dates-ahead', user?.id] });
     } finally {
       setIndexing(null);
     }
