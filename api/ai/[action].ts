@@ -25,6 +25,7 @@ import {
   type IndexableFile,
 } from '../../libs/core/src/ai';
 import { pieceInput } from '../../libs/core/src/chunks';
+import { folderPaths } from '../../libs/core/src/folder-paths';
 import { FileTooLarge, fetchBytes } from '../../libs/server/src/fetch-bytes';
 import { ownsStoredPath } from '../../libs/core/src/stored-path';
 import { signOwnedPath } from '../../libs/server/src/sign-owned-path';
@@ -72,7 +73,6 @@ import { report } from '../../libs/server/src/report';
 import { mcpChallenge, protectedResourceMetadata } from '../../libs/server/src/mcp-resource';
 import {
   ToolRefusal,
-  folderPaths,
   type FileTools,
   type ListOptions,
   type SimilarFile,

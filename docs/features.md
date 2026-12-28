@@ -94,7 +94,8 @@ render — and the banner says the deletion has not reached the server yet:
   over MCP after you let them in, on a page that says what they may do, and
   they only read: search, ask, list. The account page takes one back
   ([Connect an assistant](../README.md#-connect-an-assistant))
-- ✅ Nested folders with a breadcrumb path back to any level; folders can be renamed and deleted
+- ✅ Nested folders with a breadcrumb path back to any level; folders can be renamed and deleted,
+  and a file moved from one to another
 - ✅ PDF, image and text preview
 - ✅ File renaming and deletion — removed from the provider, not just from the list
 - ✅ A file in Google Drive can be deleted after Drive's one-hour token has run out: the

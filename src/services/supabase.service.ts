@@ -204,6 +204,18 @@ const supabaseService = {
     return data as FileMetadata;
   },
 
+  /** Every folder of the account, at any depth. */
+  async getAllFolders(userId: string): Promise<Folder[]> {
+    const { data, error } = await supabase.from('folders').select('*').eq('user_id', userId);
+
+    if (error) {
+      Sentry.captureException(error, { tags: { context: 'supabase.getAllFolders' } });
+      throw error;
+    }
+
+    return (data || []) as Folder[];
+  },
+
   /**
    * The chain from the root down to one folder.
    *
@@ -214,19 +226,12 @@ const supabaseService = {
    * starts being useful.
    */
   async getFolderPath(folderId: string, userId: string): Promise<Folder[]> {
-    const { data, error } = await supabase.from('folders').select('*').eq('user_id', userId);
-
-    if (error) {
-      Sentry.captureException(error, { tags: { context: 'supabase.getFolderPath' } });
-      throw error;
-    }
+    const folders = await this.getAllFolders(userId);
 
     /* The row type marks id as optional because the schema is shared with the
        shape used before an insert; a row that came back from the database
        always has one. */
-    const byId = new Map(
-      (data || []).filter((f) => !!f.id).map((f) => [f.id as string, f as Folder])
-    );
+    const byId = new Map(folders.filter((f) => !!f.id).map((f) => [f.id as string, f]));
     const path: Folder[] = [];
     /* Nothing in the schema forbids a cycle in parent_id, and a breadcrumb bar
        is a poor place to discover one: without this the loop never ends. */

@@ -12,6 +12,11 @@ reasoning behind the larger decisions lives in
 
 ### Added
 
+- **A file can be moved to another folder.** Its page has Move, which lists
+  your folders by their path. Until now a file stayed where it was uploaded.
+  Migration 037 lets a signed-in account change `folder_id` on its own files,
+  and goes to production before this code; the key from 018 already refuses
+  another account's folder.
 - **The dates ahead in your files, on the dashboard.** A lease that ends, a
   flight, the day a bill is charged: the soonest is said in one line, which
   opens to all of them, each with the file's own words and an "Add to
