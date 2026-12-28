@@ -31,6 +31,7 @@ import ProviderSelector from '../components/ProviderSelector';
 import ResumableUploads from '../components/ResumableUploads';
 import UploadQueue from '../components/UploadQueue';
 import { formatBytes, formatStorage } from '@cloud-storage/core/format';
+import { filesChanged } from '../utils/files-changed';
 import {
   absorb,
   enqueue,
@@ -221,8 +222,7 @@ const Upload: React.FC = () => {
   };
 
   const invalidateAfterUpload = () => {
-    queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
-    queryClient.invalidateQueries({ queryKey: ['storageSize', user?.id] });
+    filesChanged(queryClient, user?.id);
     queryClient.invalidateQueries({ queryKey: ['resumableUploads', user?.id] });
   };
 
@@ -513,7 +513,7 @@ const Upload: React.FC = () => {
                     ? `Resuming — ${resumeProgress.toFixed(0)}%`
                     : `${
                         isUploading
-                          ? `Uploading ${summary.done + 1} of ${summary.total}`
+                          ? `Uploading ${summary.done + summary.failed + 1} of ${summary.total}`
                           : summaryText(summary)
                       } — ${overall.toFixed(0)}%`}
                 </IonLabel>

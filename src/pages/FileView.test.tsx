@@ -7,6 +7,7 @@ import { whereHotjarWouldRead } from '../test/hotjar';
 import { whereSentryWouldRead } from '../test/sentry';
 import { overlay, overlays, press } from '../test/overlays';
 import { GoogleDriveAuthError } from '../services/googledrive-auth.service';
+import { NameRuleError } from '../schemas/file.schema';
 
 /**
  * Sharing, renaming and deleting — the three things this page does to a file
@@ -352,7 +353,71 @@ describe('FileView', () => {
     });
   });
 
+  /* The sheet stayed open and said only "Failed to rename", over a name that
+     looked fine to the person who typed it. */
+  it('says which rule a refused name breaks', async () => {
+    runOrQueue.mockRejectedValue(new NameRuleError('A name can be at most 255 characters'));
+    show();
+    await screen.findByText('report.pdf');
+
+    fireEvent.click(ionButtonByText('Rename'));
+    await waitFor(() => expect(openModal()).toBeTruthy());
+    fireEvent.click(modalButton('Save Changes'));
+
+    await waitFor(() =>
+      expect(
+        overlays('ion-toast').some(
+          (t) => t.isOpen && t.message === 'A name can be at most 255 characters'
+        )
+      ).toBe(true)
+    );
+  });
+
+  describe('downloading', () => {
+    /* R2 and Supabase Storage sign an address for an hour. */
+    it('opens the address it has while that is fresh', async () => {
+      const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+      show();
+      await screen.findByText('report.pdf');
+      fireEvent.click(ionButtonByText('Download Original'));
+
+      expect(opened).toHaveBeenCalledWith(FILE.download_url, '_blank');
+      expect(getFileMetadata).toHaveBeenCalledTimes(1);
+      opened.mockRestore();
+    });
+
+    it('signs a new one on a page that stood open for an hour', async () => {
+      const tab = { location: { href: '' } };
+      const opened = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+      show();
+      await screen.findByText('report.pdf');
+      const loaded = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(loaded + 59 * 60_000);
+      getFileMetadata.mockResolvedValue({ ...FILE, download_url: 'https://cdn.example.com/new' });
+
+      fireEvent.click(ionButtonByText('Download Original'));
+
+      // In the press itself, or the browser takes it for a pop-up.
+      expect(opened).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(tab.location.href).toBe('https://cdn.example.com/new'));
+      clock.mockRestore();
+      opened.mockRestore();
+    });
+  });
+
   describe('deleting', () => {
+    it('goes back to the folder the file was in', async () => {
+      getFileMetadata.mockResolvedValue({ ...FILE, folder_id: 'folder-9' });
+      show();
+      await screen.findByText('report.pdf');
+
+      fireEvent.click(ionButtonByText('Delete'));
+      await waitFor(() => expect(openModal()).toBeTruthy());
+      fireEvent.click(modalButton('Delete'));
+
+      await waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard/folder-9'));
+    });
+
     /* Permanent, and there is no trash. */
     it('asks before it deletes', async () => {
       show();

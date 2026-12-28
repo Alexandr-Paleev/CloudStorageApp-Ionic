@@ -4,7 +4,7 @@ import { Route, Routes } from 'react-router';
 import Upload from './Upload';
 import storageService from '../services/storage.service';
 import googleDriveAuthService from '../services/googledrive-auth.service';
-import { renderWithProviders } from '../test/utils';
+import { renderWithProviders, withQueryClient } from '../test/utils';
 
 /**
  * The queue, not the markup.
@@ -307,6 +307,33 @@ describe('Upload', () => {
 
     await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(3));
     expect(await screen.findByText(/File exceeds the storage limit/)).toBeInTheDocument();
+  });
+
+  /* The count of files not indexed yet is kept for five minutes, so the file
+     just uploaded was not offered to "Index them" for that long. */
+  it('makes the dashboard ask again which files are not indexed', async () => {
+    const { queryClient } = withQueryClient();
+    const notIndexed = ['unindexed', 'user-1', 'bge-m3'];
+    queryClient.setQueryData(notIndexed, []);
+    renderWithProviders(<Upload />, { queryClient });
+    choose('a.txt');
+    fireEvent.click(uploadButton());
+
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/dashboard'));
+    expect(queryClient.getQueryState(notIndexed)?.isInvalidated).toBe(true);
+  });
+
+  it('counts a refused file when it says which one is going', async () => {
+    uploadFile
+      .mockRejectedValueOnce(new Error('File exceeds the storage limit'))
+      .mockImplementation(() => new Promise(() => {}));
+
+    show();
+    choose('refused.txt', 'second.txt');
+    fireEvent.click(uploadButton());
+
+    await waitFor(() => expect(uploadFile).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/Uploading 2 of 2/)).toBeInTheDocument();
   });
 
   /* Leaving would hide the failure it belongs to. */

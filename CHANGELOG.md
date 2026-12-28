@@ -10,6 +10,24 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Fixed
+
+- **A deletion on a slow connection is not reported as lost.** One slower
+  than eight seconds was queued while it was still running, and finished.
+  Sent again it found no file, and after three tries the banner said that it
+  did not go through. A file that is gone now counts as deleted.
+- **Download works on a page that stood open for an hour.** Files on Supabase
+  Storage and R2 are opened by an address signed for an hour, and the page
+  kept the one it loaded with. An old one is signed again on the press.
+- **A file just uploaded is offered to "Index them" at once,** and a deleted
+  one leaves that count. Both took up to five minutes. A name changed offline
+  no longer turns back to the old one on the file's page once it is sent.
+- **After a file is deleted from its own page, its folder opens,** not the
+  top of the list.
+- **What the app says:** a refused name says which rule it breaks, "Uploading
+  2 of 3" counts a file that was refused, and a share link that was made but
+  not copied says so instead of "Failed to copy link".
+
 ## [4.25.8] — 2026-12-27
 
 ### Fixed

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../contexts/AuthContext';
 import storageService, { type Folder } from '../services/storage.service';
 import googleDriveAuthService, { needsDriveConnected } from '../services/googledrive-auth.service';
+import { filesChanged } from '../utils/files-changed';
 import { useOfflineQueue } from './useOfflineQueue';
 
 /* Without this TanStack pauses the mutation while the browser reports no
@@ -36,13 +37,7 @@ export function useStorageMutations({ folderId, onProblem }: StorageMutationsOpt
   const queryClient = useQueryClient();
   const offlineQueue = useOfflineQueue();
 
-  const deletionsChanged = () => {
-    queryClient.invalidateQueries({ queryKey: ['items', user?.id] });
-    queryClient.invalidateQueries({ queryKey: ['storageSize', user?.id] });
-    /* A search by meaning keeps its answer for a minute (useFileListing),
-       and a deleted file stayed in it for that long, leading nowhere. */
-    queryClient.invalidateQueries({ queryKey: ['smart-search', user?.id] });
-  };
+  const deletionsChanged = () => filesChanged(queryClient, user?.id);
 
   const renameFolder = useMutation({
     ...THROUGH_THE_QUEUE,
