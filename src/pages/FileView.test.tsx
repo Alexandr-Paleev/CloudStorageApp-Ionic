@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { Route, Routes } from 'react-router';
 import FileView from './FileView';
@@ -371,6 +371,49 @@ describe('FileView', () => {
         )
       ).toBe(true)
     );
+  });
+
+  describe('the preview of a text', () => {
+    const NOTES = {
+      ...FILE,
+      name: 'notes.md',
+      type: '',
+      size: 40,
+      download_url: 'https://cdn.example.com/notes',
+    };
+    const answer = vi.fn();
+
+    beforeEach(() => {
+      answer.mockReset().mockResolvedValue(new Response('# Lisbon\n<b>14 May</b>'));
+      vi.stubGlobal('fetch', answer);
+      getFileMetadata.mockResolvedValue(NOTES);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('shows the words of the file, and runs none of them', async () => {
+      show();
+      const shown = await screen.findByText(/# Lisbon/);
+
+      expect(answer).toHaveBeenCalledWith(NOTES.download_url);
+      expect(shown.textContent).toBe('# Lisbon\n<b>14 May</b>');
+      expect(shown.querySelector('b')).toBeNull();
+    });
+
+    it('shows no preview when the provider does not let the page read it', async () => {
+      answer.mockResolvedValue(new Response('denied', { status: 403 }));
+      show();
+      expect(await screen.findByText('No preview')).toBeInTheDocument();
+    });
+
+    it.each([
+      ['a text too long to draw', { size: 2 * 1024 * 1024 }],
+      ['an archive', { name: 'photos.zip', type: 'application/zip' }],
+    ])('does not ask for %s', async (_what, changes) => {
+      getFileMetadata.mockResolvedValue({ ...NOTES, ...changes });
+      show();
+      expect(await screen.findByText('No preview')).toBeInTheDocument();
+      expect(answer).not.toHaveBeenCalled();
+    });
   });
 
   describe('downloading', () => {

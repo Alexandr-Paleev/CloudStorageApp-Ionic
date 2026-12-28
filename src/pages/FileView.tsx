@@ -66,6 +66,14 @@ const OPENED_IN_PLACE: Record<string, string> = {
 /** R2 and Supabase Storage sign an address for an hour; ten minutes spare. */
 const ADDRESS_GOOD_FOR_MS = 50 * 60 * 1000;
 
+/** Text the page can show as it is. The name too: a browser often has no type
+ *  for a .md or a .csv. */
+const isText = (file: FileMetadata) =>
+  /^text\/|^application\/json$/i.test(file.type) || /\.(txt|md|csv|json|log)$/i.test(file.name);
+
+/** More than anyone reads in a preview, and little enough to draw at once. */
+const MAX_TEXT_PREVIEW_BYTES = 1024 * 1024;
+
 const FileView: React.FC = () => {
   const { fileId } = useParams<{ fileId: string }>();
   const navigate = useNavigate();
@@ -129,6 +137,25 @@ const FileView: React.FC = () => {
     previewRetried.current = fileId ?? null;
     void refetch();
   };
+
+  /* The file's own words, for a text. Not under the address, which is signed
+     anew and names the same words. A provider that does not let the page read
+     it leaves the page as it is for any other file: with no preview. */
+  const { data: text, isLoading: textLoading } = useQuery({
+    queryKey: ['text', fileId],
+    queryFn: async () => {
+      const response = await fetch(file!.download_url);
+      if (!response.ok) throw new Error(`Could not read the text: ${response.status}`);
+      return response.text();
+    },
+    enabled:
+      !!file &&
+      isText(file) &&
+      file.size <= MAX_TEXT_PREVIEW_BYTES &&
+      !OPENED_IN_PLACE[file.storage_type],
+    staleTime: Infinity,
+    retry: false,
+  });
 
   /** The file is off the list: back to where it was listed. */
   const leaveDeleted = () => {
@@ -455,6 +482,15 @@ const FileView: React.FC = () => {
               <div className="preview-pdf-container">
                 <PdfFrame url={downloadUrl} />
               </div>
+            ) : textLoading ? (
+              <IonSpinner color="primary" aria-label="Loading preview" />
+            ) : text ? (
+              /* As text, whatever is in it: an HTML file is shown, not run.
+                 Focusable, so that a keyboard can scroll it. */
+              // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+              <pre className="preview-text" tabIndex={0} aria-labelledby={titleId} role="region">
+                {text}
+              </pre>
             ) : (
               <div className="preview-placeholder">
                 <div className="preview-icon-box">
