@@ -77,15 +77,15 @@ From production's own records of each call (`search-evals costs`, the last
 
 | | Calls | Server time, p50 | First word, p50 | Neurons a call |
 | --- | ---: | ---: | ---: | ---: |
-| A question, in the app | 2 | 1.1 s | 0.8 s | 84 |
-| A question, through MCP | 4 | 1.2 s | 0.8 s | 74 |
+| A question, in the app | 2 | 1.1 s | 0.8 s | 42 |
+| A question, through MCP | 4 | 1.2 s | 0.8 s | 37 |
 | A search | 6 | 0.25 to 0.54 s | | 0.004 |
 
 - **Free, within limits.** Workers AI gives 10,000 neurons a day free, then
   charges $0.011 per 1,000: a question past them would cost under a tenth of
   a cent. The app's daily limits for the whole site, 15 files described, 80
-  questions and 5,000 searches, come to 8,620 neurons at the most each call
-  was measured to cost, rounded up: 118 to describe a file, 85 a question. A
+  questions and 5,000 searches, come to 5,260 neurons at the most each call
+  was measured to cost, rounded up: 118 to describe a file, 43 a question. A
   test in `evals/` fails if they leave less than 1,000 for the evals, which
   spend from the same day.
 - **Free tiers are not zero cost.** The limits are what keeps it free, and

@@ -20,6 +20,15 @@ reasoning behind the larger decisions lives in
   English had changed, the newer CV said that it had not. The app answers as
   before.
 
+### Fixed
+
+- **A question is recorded at what it cost.** Workers AI streams an answer
+  with its cost in shares and closes the stream with their sum, and the meter
+  added up both: every question was recorded at twice its neurons and tokens.
+  A question costs about 40 of the 10,000 free neurons a day, not 80, and the
+  daily limits, which stay as they are, can spend 5,260 of them, not 8,620.
+  Rows already written keep the doubled figures.
+
 ## [4.26.0] — 2026-12-29
 
 ### Added

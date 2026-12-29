@@ -37,14 +37,14 @@ export const AI_DAILY_LIMITS: Record<AiAction, DailyLimit> = {
      searchbar debounces at 300ms, so a sentence typed slowly is several. */
   embed: { perAccount: 300, total: 5000 },
   /* A question is a model reading the pieces nearest to it and writing an
-     answer (ADR 0019): on the free path some 75 to 85 of Cloudflare's 10,000
+     answer (ADR 0019): on the free path some 37 to 43 of Cloudflare's 10,000
      free neurons a day, as production's calls measured them (`search-evals
-     costs`). Eighty, and twenty an account, let anyone try it, a demo
-     included. A visitor who opens four demo accounts can still take the
-     day; that is left so while the demo is opened about once a day
-     (demo_days, 23.12.2026), and only a check that the visitor is a person
-     would hold it. Every limit here at the
-     most its call was measured to cost comes to 8,620 neurons, and the evals
+     costs`; up to v4.26.0 they were recorded at twice that). Eighty, and
+     twenty an account, let anyone try it, a demo included. A visitor who
+     opens four demo accounts can still take the day; that is left so while
+     the demo is opened about once a day (demo_days, 23.12.2026), and only a
+     check that the visitor is a person would hold it. Every limit here at the
+     most its call was measured to cost comes to 5,260 neurons, and the evals
      spend from the rest of the same day (evals/tests/test_costs.py). */
   ask: { perAccount: 20, total: 80 },
 };
