@@ -109,10 +109,18 @@ function chooseSizedFiles(...picked: [name: string, size: number][]) {
 const driveAlert = () =>
   document.querySelector('ion-alert') as HTMLElement & {
     header?: string;
+    message?: string;
+    isOpen: boolean;
     buttons: { text: string; handler?: () => unknown }[];
   };
 const driveAlertButton = (text: string) =>
   driveAlert().buttons.find((button) => button.text === text)!;
+
+/** Waits until the page is drawn with the space used. That it was asked for is
+ *  not enough: pressed before the answer, Upload has nothing to compare with
+ *  the plan and sends the queue. The alert says it before it opens. */
+const usedIsKnown = (used: string) =>
+  waitFor(() => expect(driveAlert().message).toContain(`used ${used} of`));
 
 /** An upload that starts, says whether it can be paused, and stays on its way. */
 function uploadingWith(resumable: boolean) {
@@ -215,13 +223,10 @@ describe('Upload: choosing where the files go', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Cloudinary' }));
     await waitFor(() => expect(option('Cloudinary')).toHaveAttribute('aria-pressed', 'true'));
     choose('a.txt');
-    await waitFor(() => expect(storageService.getUserStorageSize).toHaveBeenCalled());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await usedIsKnown('5120.00 MB');
 
     fireEvent.click(uploadButton());
-    await waitFor(() => expect(driveAlert().header).toBe('Storage Limit Exceeded'));
+    await waitFor(() => expect(driveAlert().isOpen).toBe(true));
     // Over the plan there is no "rest" that fits: Drive or nothing.
     expect(driveAlert().buttons.map((button) => button.text)).toEqual([
       'Cancel',
@@ -249,16 +254,13 @@ describe('Upload', () => {
     show();
     choose('a.txt');
     await screen.findByTestId('upload-queue');
-    await waitFor(() => expect(storageService.getUserStorageSize).toHaveBeenCalled());
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await usedIsKnown('500.00 MB');
 
     // The hour is up while the page is open.
     tokenAlive = false;
     fireEvent.click(uploadButton());
 
-    await waitFor(() => expect(googleDriveAuthService.isAuthorized).toHaveBeenCalled());
+    await waitFor(() => expect(driveAlert().isOpen).toBe(true));
     expect(uploadFile).not.toHaveBeenCalled();
   });
 

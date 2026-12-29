@@ -6,6 +6,7 @@ import { test, expect, seedFile, seedFolder, supabaseReady, FIRST_LOAD } from '.
  * Three things that the schema always supported and the interface never did:
  * a path deeper than one level, a way back to the folder above rather than to
  * the root, and renaming or deleting a folder without opening the database.
+ * And one that the database refused until migration 037: moving a file.
  */
 test.describe('Folders, from the inside', () => {
   test.skip(!supabaseReady, 'needs Supabase credentials in .env');
@@ -15,13 +16,14 @@ test.describe('Folders, from the inside', () => {
      default thirty for the whole test, its accounts and seeding included. */
   test.describe.configure({ timeout: 60_000 });
 
-  test('walks a nested path, renames a folder and deletes one with its contents', async ({
+  test('walks a nested path, moves a file, renames a folder and deletes one', async ({
     page,
     user,
   }) => {
     const work = await seedFolder(user.id, 'Work');
     const invoices = await seedFolder(user.id, 'Invoices', work);
     await seedFile(user.id, { name: 'deep-invoice.pdf', folderId: invoices });
+    await seedFile(user.id, { name: 'loose-invoice.pdf' });
 
     await page.goto(`/dashboard/${invoices}`);
 
@@ -47,6 +49,25 @@ test.describe('Folders, from the inside', () => {
       await page.locator('.folder-breadcrumbs button', { hasText: 'Home' }).click();
       await expect(page).toHaveURL(/\/dashboard$/);
       await expect(page.locator('.folder-card', { hasText: 'Work' })).toBeVisible();
+    });
+
+    await test.step('moving a file into a folder two levels down', async () => {
+      const loose = page.locator('.file-list-item', { hasText: 'loose-invoice.pdf' });
+      await loose.click();
+      await page.locator('.action-button', { hasText: 'Move' }).click();
+
+      const dialog = page.getByLabel('Move to');
+      await dialog.getByText('Work/Invoices').click();
+      // The grant is on one column, and only the real database checks it.
+      const moved = page.waitForResponse(
+        (r) => r.url().includes('/rest/v1/files') && r.request().method() === 'PATCH'
+      );
+      await dialog.locator('button', { hasText: 'Move' }).click();
+      expect((await moved).status(), 'the database should let a file be moved').toBe(200);
+
+      await page.goBack();
+      await expect(page.locator('.folder-card', { hasText: 'Work' })).toBeVisible();
+      await expect(loose).toHaveCount(0);
     });
 
     await test.step('renaming a folder', async () => {
@@ -98,9 +119,9 @@ test.describe('Folders, from the inside', () => {
       const removed = { timeout: 20_000 };
       await expect(page.locator('.folder-card', { hasText: 'Archive' })).toHaveCount(0, removed);
 
-      // The file two levels down went with it — search reaches every folder,
-      // so this would find it if any of it had survived.
-      await page.getByTestId('file-search').locator('input').fill('deep-invoice');
+      // Both files two levels down went with it, the moved one too — search
+      // reaches every folder, so this would find either if it had survived.
+      await page.getByTestId('file-search').locator('input').fill('invoice');
       await expect(page.locator('.file-list-item')).toHaveCount(0, removed);
     });
   });
