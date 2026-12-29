@@ -10,6 +10,16 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **Why the versions of a document are not asked apart.** The answers' eval
+  records three rounds of a change in which each version of a document, an
+  old CV and a new one, was asked on its own (`evals/README.md`, "Each version
+  asked apart"). Six more questions of 82 were right in all three samples, and
+  a comparison that is right today turned wrong: asked alone how the level of
+  English had changed, the newer CV said that it had not. The app answers as
+  before.
+
 ## [4.26.0] — 2026-12-29
 
 ### Added
