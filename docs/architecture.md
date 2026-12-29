@@ -205,22 +205,31 @@ the table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 367.7 kB | 380 kB |
-| Largest chunk (Ionic) | 181.7 kB | 185 kB |
-| All assets, route chunks included | 472.1 kB | 485 kB |
+| First load (JS + CSS) | 366.5 kB | 380 kB |
+| Largest chunk (Ionic) | 181.2 kB | 185 kB |
+| All assets, route chunks included | 473.0 kB | 485 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.25.8, as CI measured them on `main`, and of
-4.25.7, 4.25.6, 4.25.5 and 4.25.4 before it: #401 and #402 changed the
-functions, #404 them and the database, #413 the database, #414 CI, #418 in
-the app only the form a name is written and searched in, and #401's override
-a parser that only Stencil's server rendering imports: CI measured the same
-three figures. 4.25.4's were 0.4 kB
-more first load, 0.5 kB more Ionic chunk and 0.4 kB more of all assets than
-4.25.3's, all of it Ionic 9.1.0 (#392), as the runs of the nine updates
+Those are the figures of 4.26.0, as CI measured them on `main`: 1.2 kB less
+first load, 0.5 kB less Ionic chunk and 0.9 kB more of all assets than
+4.25.8's. What the release adds to the app (#428 to #431) costs 0.2, 0.1 and
+3.0 kB, nearly all of it in the pages' own chunks, and 1.9 kB of it is the
+dates ahead (#430). The updates merged with it took more off the first load
+than that: Vite 8.4.5 with Rolldown 1.5.1 (#426) is 2.1 kB less first load,
+1.0 kB less Ionic chunk and 2.9 kB less of all assets, Ionic 9.1.1 (#422) 0.3,
+0.3 and 0.4 kB more, the runtime group (#427) 0.3 kB more first load and all
+assets, and Sentry 10.78.2 (#421) 0.2 kB more of all assets, as their pull
+requests' runs measured. The other four moved none of the three. 4.25.8's
+figures, 367.7, 181.7 and 472.1 kB, were those of 4.25.7, 4.25.6, 4.25.5 and
+4.25.4 as well: #401 and #402 changed the functions, #404 them and the
+database, #413 the database, #414 CI, #418 in the app only the form a name is
+written and searched in, and #401's override a parser that only Stencil's
+server rendering imports: CI measured the same three figures. 4.25.4's were
+0.4 kB more first load, 0.5 kB more Ionic chunk and 0.4 kB more of all assets
+than 4.25.3's, all of it Ionic 9.1.0 (#392), as the runs of the nine updates
 merged on 22.12.2026 measured. Each of the other eight measured 4.25.3's
 figures: #395 exactly, since its run had the repository's secrets, the rest
 0.2 kB less, as a Dependabot run does. #392's run measured these, less the
