@@ -530,6 +530,44 @@ So the app sends the message it sent before. What it tried and why it is not
 kept are here; whether a larger model follows the note and keeps citing is
 measured with the answers of Claude, not assumed.
 
+**Each version asked apart** (2026-12-28 and 29): not kept. The wordings above
+left it to the model to keep two files apart; this left it to the code. When
+the file of the nearest piece has another alike it among the twenty nearest,
+each of the two is asked on its own, and both answers are shown, each under
+its file's name. A version with nothing to say is told to answer with a code,
+`[[0]]`, and is left out; in the first round it was the word NONE, which the
+model once translated. In the third, a question the nearest version cannot
+answer is asked as it is today. Each round had its conditions written down
+before its first request; some 9,100 neurons in all:
+
+| | asked, three times each | result | condition not met |
+| --- | --- | --- | --- |
+| 1 | the 28 questions here that it asks differently | right in all three: 75 of 82, from 69, and none worse; evidence 0.967, from 0.948 | at most 5 second parts under the 51 answers that need one version; there were 14 |
+| 2 | 15 new questions about three new pairs of documents | all 6 that the versions answer differently right in all three; none of 33 parts that had to be silent spoke | every question sets it off; one did not |
+| 3 | 10 new questions: 7 compare two versions, 3 have the same answer in both | right in all three: 7 of 10, from 8 | no question right in all three turns wrong; one did |
+
+- **It fixes what it was for.** The years in all three languages and the
+  current job, wrong or unsteady above, were right in all three samples: each
+  CV said its own.
+- **A version asked alone speaks for both.** How the level of English changed
+  from 2022 to 2026, asked in Russian, is right today three times in three:
+  the model reads both CVs and says it went from B2 to C1. Asked alone, the
+  2026 CV answered twice "не изменился, он остался на уровне C1", that it had
+  not changed, and once that the 2022 CV gives no level. The 2022 CV, asked
+  alone, was silent, so that would have been the whole answer. The first two
+  rounds had no question that asks to compare the two, and could not see it.
+- **Twelve of the 14 extra parts say nothing untrue of their own file.**
+  "Where have I worked?" is a question to both CVs, and each answered it for
+  itself, the newer one three times without one of its four employers. Of the
+  other two, one was the old CV's "no" under the new one's "yes" to "do I know
+  German?", and one was NONE, translated. The first round's condition counts
+  all 14 and was not met. The third round's plan counts a part of the twelve's
+  kind only when it is untrue of its file; that stage was not reached.
+
+What is left to try is to show two parts only when both versions answer, and
+the answer of today otherwise. It was thought of after these answers, so they
+cannot test it.
+
 ## Choosing a tool
 
 An assistant reaches the files through `/mcp` ([decision 0020](../docs/decisions/0020-agents-read-the-files-through-mcp.md)),
