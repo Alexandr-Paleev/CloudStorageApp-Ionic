@@ -10,6 +10,8 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+## [4.26.0] — 2026-12-29
+
 ### Added
 
 - **A file can be moved to another folder.** Its page has Move, which lists
@@ -3893,7 +3895,8 @@ First stable release: email and Google sign-in, file upload with preview,
 folders, rename and delete, four storage providers with automatic routing, a
 500 MB free tier, and an installable PWA with offline support.
 
-[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.8...HEAD
+[unreleased]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.26.0...HEAD
+[4.26.0]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.8...v4.26.0
 [4.25.8]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.7...v4.25.8
 [4.25.7]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.6...v4.25.7
 [4.25.6]: https://github.com/Alexandr-Paleev/CloudStorageApp-Ionic/compare/v4.25.5...v4.25.6

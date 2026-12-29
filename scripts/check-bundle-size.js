@@ -22,7 +22,7 @@ const zlib = require('node:zlib');
 const DIST = path.resolve(__dirname, '..', 'dist');
 
 const BUDGETS = {
-  /* 367.7 kB today, Ionic 181.2 of it.
+  /* 366.5 kB today, Ionic 181.2 of it.
 
      Raised from 420 to 445 for React 19 and Ionic 9, which cost 22.4 kB gzip
      between them: react-dom 19 is 18.4 of it, and Ionic 9's move onto
@@ -40,11 +40,11 @@ const BUDGETS = {
 
   /* The largest single chunk, which is and should remain Ionic. A new entry
      here means something else grew into framework territory without anyone
-     noticing. 177.4 kB today. It was 245.7 while it held 37 components the
+     noticing. 181.2 kB today. It was 245.7 while it held 37 components the
      app never renders, and 241.5 on Ionic 8 before that. */
   largestChunk: 185,
 
-  /* Everything under dist/assets, route chunks included: 472.2 kB today.
+  /* Everything under dist/assets, route chunks included: 473.0 kB today.
      Sentry (48.5) sits here rather than in the first load, and this is what
      would catch it quietly moving back. Raised from 480 on 2026-11-25, at
      478.7, for the page that lets an assistant in and the assistants on the
