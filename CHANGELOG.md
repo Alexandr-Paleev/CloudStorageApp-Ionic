@@ -44,6 +44,13 @@ reasoning behind the larger decisions lives in
 - **What the app says:** a refused name says which rule it breaks, "Uploading
   2 of 3" counts a file that was refused, and a share link that was made but
   not copied says so instead of "Failed to copy link".
+- **The demo keeps a date ahead.** Its lease ends on 31 January 2027, which
+  was the only one, and "Next date in your files" was to leave the demo with
+  it. The trip is now in May 2027, and the electricity bill says how long its
+  contract runs, to June 2029.
+- **The browser's console no longer opens with an error of ours.** The
+  `Permissions-Policy` of the app and the site still named `interest-cohort`,
+  which Chrome does not know any more and said so on every page.
 
 ## [4.25.8] — 2026-12-27
 

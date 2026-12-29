@@ -5,6 +5,7 @@ Invoice number: EJ-2026-03-0417
 Billing period: 1 March 2026 – 31 March 2026
 Account holder: Demo customer
 Supply address: 12 Fictitious Street, 3rd floor B, Valencia
+Supply contract valid until: 30 June 2029
 
 Contracted power: 4.6 kW
 Consumption in the period: 212 kWh

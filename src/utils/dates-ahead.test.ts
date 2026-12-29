@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { calendarFile, datesAhead, yearsAhead } from './dates-ahead';
 
@@ -70,6 +72,19 @@ describe('datesAhead', () => {
     expect(long).toMatch(/^… before .*31 January 2027 .*after …$/);
     expect(long.length).toBeLessThan(210);
   });
+});
+
+/* The lease's last day was the only one, and the line was to leave the demo
+   with it. */
+it("has a date ahead in the demo's files long after its lease ends", () => {
+  const { files } = JSON.parse(readFileSync(resolve('public/demo/search-index.json'), 'utf8')) as {
+    files: Record<string, { pieces: { content: string }[] }>;
+  };
+  const pieces = Object.entries(files).flatMap(([name, file]) =>
+    file.pieces.map(({ content }) => ({ fileId: name, fileName: name, content }))
+  );
+
+  expect(datesAhead(pieces, '2028-12-31')).not.toEqual([]);
 });
 
 it('looks for this year and the ten after it', () => {
