@@ -263,6 +263,47 @@ describe('readEventStream', () => {
     return out;
   };
 
+  const chunk = (content: string, prompt: number, completion: number, neurons: number) =>
+    `data: ${JSON.stringify({
+      choices: [{ index: 0, delta: { content } }],
+      usage: { prompt_tokens: prompt, completion_tokens: completion, neurons },
+      response: content,
+    })}\n\n`;
+
+  /* The shape of a real answer, 2026-12-29 (mistral-small): every event has its
+     share of the cost, and the last one the sum of them all. Added up as they
+     came, each answer was recorded at twice what it cost. */
+  it('counts what the answer cost once, when its events carry shares and the last the sum', async () => {
+    const meter = new Meter('ask', 'app', 'workers-ai');
+    const text = await withMeter(meter, () =>
+      read(
+        bytes(
+          chunk('Hi', 1024, 0, 32.75),
+          chunk('.', 0, 2, 0.125),
+          'data: {"choices":[],"usage":{"prompt_tokens":0,"completion_tokens":0,"neurons":0}}\n\n',
+          'data: {"response":"","usage":{"prompt_tokens":1024,"completion_tokens":2,"neurons":32.875}}\n\n',
+          'data: [DONE]\n\n'
+        )
+      )
+    );
+    expect(text).toEqual(['Hi', '.']);
+    const { neurons, inputTokens, outputTokens } = meter.record();
+    expect([neurons, inputTokens, outputTokens]).toEqual([32.875, 1024, 2]);
+  });
+
+  it('keeps what an answer stopped halfway has cost', async () => {
+    const meter = new Meter('ask', 'app', 'workers-ai');
+    await withMeter(meter, async () => {
+      for await (const text of readEventStream(
+        bytes(chunk('Hi', 1024, 0, 32.75), chunk('.', 0, 2, 0.125))
+      )) {
+        if (text === 'Hi') break;
+      }
+    });
+    const { neurons, inputTokens, outputTokens } = meter.record();
+    expect([neurons, inputTokens, outputTokens]).toEqual([32.75, 1024, 0]);
+  });
+
   /* The last event of a real answer, 2026-11-29 (mistral-small, max_tokens 5). */
   it('reports what the answer cost, from its last event, to the call it is part of', async () => {
     const meter = new Meter('ask', 'app', 'workers-ai');

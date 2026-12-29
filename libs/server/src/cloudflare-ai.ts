@@ -132,9 +132,9 @@ const amount = (value: unknown) => (typeof value === 'number' ? value : undefine
 /**
  * What Workers AI says a request cost, in either place it says it: an
  * embedding's `meta` (`neurons`, and its input tokens as the first cost
- * metric), a chat's `usage` (tokens and `neurons`), which is also the last
- * event of a stream. Measured 2026-11-29: bge-m3, 5 tokens, 0.0054 neurons;
- * mistral-small, 10 tokens, 0.41.
+ * metric), a chat's `usage` (tokens and `neurons`), which the events of a
+ * stream carry too (`eventText`). Measured 2026-11-29: bge-m3, 5 tokens,
+ * 0.0054 neurons; mistral-small, 10 tokens, 0.41.
  */
 export function usageOf(result: Record<string, unknown>): Usage {
   const usage = result.usage as Record<string, unknown> | undefined;
@@ -305,16 +305,25 @@ export async function describeFile(name: string, source: DescribeSource): Promis
  *  writes descriptions, which reads Russian, Spanish and English. */
 export const CF_ANSWER_MODEL = CF_TEXT_MODEL;
 
-/** The text one server-sent event carries, in either shape Workers AI sends.
- *  The last event carries what the answer cost, which is reported. */
-function eventText(data: string): string {
+/**
+ * The text one server-sent event carries, in either shape Workers AI sends.
+ *
+ * What the answer cost is reported on the way, once. An event with `choices`
+ * carries its own share of it, the first the tokens read; the event that
+ * closes the stream has none and carries the sum over again (mistral-small,
+ * 2026-12-29: 81 shares of 36.63 neurons together, then 36.63). The shares
+ * count as they come, so an answer stopped halfway keeps what it cost, and
+ * the sum only in a stream where no event before it had a share.
+ */
+function eventText(data: string, cost: { shared: boolean }): string {
   try {
     const payload = JSON.parse(data) as {
       response?: unknown;
       choices?: { delta?: { content?: unknown } }[];
       usage?: unknown;
     };
-    if (payload.usage && typeof payload.usage === 'object') {
+    if (payload.usage && typeof payload.usage === 'object' && (payload.choices || !cost.shared)) {
+      cost.shared = true;
       reportUsage(usageOf(payload as Record<string, unknown>));
     }
     if (typeof payload.response === 'string') return payload.response;
@@ -336,6 +345,7 @@ function eventText(data: string): string {
  */
 export async function* readEventStream(body: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   const decoder = new TextDecoder();
+  const cost = { shared: false };
   let buffer = '';
   for await (const chunk of body) {
     buffer += decoder.decode(chunk, { stream: true });
@@ -346,7 +356,7 @@ export async function* readEventStream(body: AsyncIterable<Uint8Array>): AsyncGe
       if (!line.startsWith('data:')) continue;
       const data = line.slice('data:'.length).trim();
       if (data === '[DONE]') return;
-      const text = eventText(data);
+      const text = eventText(data, cost);
       if (text) yield text;
     }
   }
