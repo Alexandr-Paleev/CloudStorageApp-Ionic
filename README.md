@@ -98,6 +98,7 @@ From production's own records of each call (`search-evals costs`, the last
 | Failure | Where it was seen | What the product does |
 | --- | --- | --- |
 | Two versions of one document: the answer gives one and says nothing of the other | 7 of 18 answers about two CVs | Under the answer, the Ask page lists the files alike the ones it cites, with when each was added. Telling the model as well was tried in four wordings and [not kept](evals/README.md#two-versions-of-one-cv) |
+| The work of one company given to another | 2 of 3 answers about one job in a CV, which the eval counts as right; 7 of 12 where the PDF had lost its line breaks | Open. Reading the pieces beside the nearest one was tried and [not kept](evals/README.md#work-of-one-company-given-to-another) |
 | A question the files do not answer | 12 of 13 refused every time; a Wi-Fi password was answered from a router's manual | The instruction asks for one sentence, "Your files don't say."; the eval checks it. The Wi-Fi case is open |
 | A file that tells the model what to do | by design | Pieces are fenced, a piece cannot close the fence, and the instruction says they are content, not instructions |
 | An answer in the pieces' language, not the question's | in the eval, before the fix | The message names the language to answer in |

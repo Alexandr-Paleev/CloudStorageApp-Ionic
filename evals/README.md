@@ -564,9 +564,93 @@ before its first request; some 9,100 neurons in all:
   all 14 and was not met. The third round's plan counts a part of the twelve's
   kind only when it is untrue of its file; that stage was not reached.
 
-What is left to try is to show two parts only when both versions answer, and
-the answer of today otherwise. It was thought of after these answers, so they
-cannot test it.
+**Two parts only when both versions answer** (2026-12-30): not kept. The other
+version is asked first, then the nearest, and the two are shown only when each
+has an answer of its own; otherwise the answer is today's. The idea came from
+the answers above, so they could not test it, and it was tried on new
+documents: two editions each of a cat's insurance, a photography course and a
+company's leave rules, with 24 questions in three languages, three times each.
+The conditions were written down before the first answer; some 3,400 neurons:
+
+| | today | with the rule | condition |
+| --- | ---: | ---: | --- |
+| the editions differ: what both say, in all three samples, of 6 questions | 6 | 6 | at least two more than today: not met |
+| two parts where one answer is right, of 30 | | 0 | at most 1 |
+| parts untrue of their file, of 42 | | 0 | none |
+
+- **It broke nothing, and there was nothing to mend.** Today's way gives what
+  each edition says, with its year, in all 18 answers to those six. No rule can
+  do better there, so this one is not kept, and its last stage, the 28
+  questions of the first round, was not asked.
+- **The new documents were the easier case.** Their editions are about as long
+  as each other, and in those six questions each had at least three of the
+  eight pieces read. The 2026 CV has 13 pieces and the 2022 one has two. Of
+  the six questions the CVs answer differently, the one right every time has
+  the words of both in its first two pieces; in the other five the older CV's
+  come fifth or seventh, or are not among the eight. A short version beside a
+  long one was not tried on new documents; what the app does there is name the
+  other file under the answer.
+
+## Work of one company given to another
+
+"What did I do at Corvid Health?" (c05) counts as right in all three samples
+above, since each holds the one fact asked of it. Two of the three also give
+Corvid Health the work of other companies in the same CV: "You kept the
+leaderboards up through two launch weekends", "You designed the fuel surcharge
+model with the finance team". No rule here sees that; reading the answers did.
+Counted as the wrong answers they are, 68 questions of 82 are right in all
+three samples, not 69.
+
+**Two causes.** A piece is a cut of 400 characters, and a job in a CV takes two
+or three. The piece that goes on with a job does not name the company, and in
+the order of nearness it stands under a piece from elsewhere. And a PDF can
+lose a line break where the font changes, as it does at a heading:
+`toMarkdown` then writes "one week in five.Corvid Health", and one piece holds
+the end of a job and the heading of the next with nothing between them. The
+2026 CV, printed to such a PDF, was asked about each of its four jobs, three
+times: 7 of the 12 answers gave another company's work.
+
+**The pieces beside the nearest one** (2026-12-29 and 30): not kept. The two
+pieces on either side of the nearest were read with the eight when any of them
+was missing. Each file was then read from its beginning, and a piece that goes
+on from the one before it said so: "[5] Marta-Ruiz-CV-2026.pdf, continues [4]".
+It was chosen on a few questions, c05 among them, and then tried on the CV
+without its line breaks: none of the 12 answers gave another company's work,
+and all 12 gave every line of the job, where 3 had. The price was seen there
+too: 47 of 54 statements are in a piece they cite, and 31 of 31 were before.
+Then it was held to all 95 questions, by conditions written down before the
+run. The message of 51 changes, and those were asked again until a condition
+could no longer be met: 73 answers, some 3,300 neurons.
+
+| | before | with them |
+| --- | ---: | ---: |
+| c05: another company's work, of 3 answers | 2 | 0 |
+| c11, the level of English: both CVs given, of 3 answers | 3 | 0 |
+| the 42 the files answer, asked once each: right | 36 | 35 |
+| their evidence | 0.950 | 0.850 |
+| the 9 no file answers: refused, of 27 answers | 27 | 27 |
+
+- **It lost a version.** Asked what level of English the CV gives, the app
+  gives C1 from the 2026 CV and B2 from the 2022 one, three times in three.
+  With the pieces beside, it said C1 alone, three times, and cited the older
+  CV for it, which says B2. That CV's piece had gone from second place to
+  seventh. No question right in all three may turn wrong in two, and that
+  ended it.
+- **It cites the piece before the right one.** Asked by what day the rent is
+  due, it says the 5th and cites [3]; the words are in [4]. Three more answers
+  did the same.
+- **What was lost had moved down the list.** In the six questions of the 42
+  that lost their answer or its citation, the piece that holds it stood two to
+  five places lower than before. Where it stood one place lower at most, none
+  of 13 lost anything. But where it stood lower than that, 22 of 28 lost
+  nothing either: a hint, not a cause.
+- **It had been narrowed once.** At first every question was read in the order
+  of the files. Asked what a trainer costs at the gym of the person's sister
+  (n10), which no file says, two answers of three then gave the price at the
+  person's own gym, from the same eight pieces in another order. So where no
+  piece was missing, nothing changed.
+
+The app reads what it read before, and this failure is open.
 
 ## Choosing a tool
 
