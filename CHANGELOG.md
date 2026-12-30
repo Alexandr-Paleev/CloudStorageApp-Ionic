@@ -37,6 +37,18 @@ reasoning behind the larger decisions lives in
   daily limits, which stay as they are, can spend 5,260 of them, not 8,620.
   Rows already written keep the doubled figures.
 
+### Security
+
+- `minimatch` 11.0.10, 11.0.11 and 11.0.13 → 11.0.31, in the lockfile only,
+  for GHSA-p9q2-3w37-w9wr (medium): one pattern of 6.5 kB could hold the
+  process for seconds while it was compiled. Its own `brace-expansion` and
+  `@isaacs/nonrecursive-glob-match` move with it. And `tar` 8.1.8 → 8.2.3
+  (#437), for GHSA-4fq2-59rh-c7cw (medium), a link that could point outside
+  the folder an archive is unpacked into. The three copies of `minimatch`
+  belong to the lint's parser, to Capacitor's CLI and to the generator behind
+  Ionic's React components, and `tar` to the same CLI: tools of development,
+  and nothing of them reaches the app's bundle or the functions.
+
 ## [4.26.0] — 2026-12-29
 
 ### Added
