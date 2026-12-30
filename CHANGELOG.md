@@ -13,12 +13,20 @@ reasoning behind the larger decisions lives in
 ### Added
 
 - **Why the versions of a document are not asked apart.** The answers' eval
-  records three rounds of a change in which each version of a document, an
+  records four rounds of a change in which each version of a document, an
   old CV and a new one, was asked on its own (`evals/README.md`, "Each version
   asked apart"). Six more questions of 82 were right in all three samples, and
   a comparison that is right today turned wrong: asked alone how the level of
-  English had changed, the newer CV said that it had not. The app answers as
+  English had changed, the newer CV said that it had not. Shown only where both
+  versions answer, and tried on new documents, it broke nothing and improved
+  nothing: the app gives both versions there already. The app answers as
   before.
+- **Why the pieces beside the nearest one are not read.** Asked what a person
+  did at one company, the app can add what they did at another: a job in a CV
+  is longer than a piece, and the piece that goes on with it does not name the
+  company. With the neighbouring pieces read too, that was gone, and an answer
+  that gives what two versions of a CV say lost one of them (`evals/README.md`,
+  "Work of one company given to another"). The app answers as before.
 
 ### Fixed
 
