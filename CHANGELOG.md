@@ -27,6 +27,14 @@ reasoning behind the larger decisions lives in
   company. With the neighbouring pieces read too, that was gone, and an answer
   that gives what two versions of a CV say lost one of them (`evals/README.md`,
   "Work of one company given to another"). The app answers as before.
+- **Why a long section is not cut by itself.** The other way to the same end:
+  a job longer than a piece is cut on its own, and each piece that goes on with
+  it begins with the job's title. The answers about one company were right
+  then. Asked where the person had worked, eight answers of nine said that the
+  files do not say, with the headings of all four jobs among the pieces read
+  (`evals/README.md`, the same section). Three other models that Workers AI
+  gives free were asked too, and none met the condition. The app cuts a file
+  and answers as before.
 
 ### Fixed
 
