@@ -608,7 +608,9 @@ lose a line break where the font changes, as it does at a heading:
 `toMarkdown` then writes "one week in five.Corvid Health", and one piece holds
 the end of a job and the heading of the next with nothing between them. The
 2026 CV, printed to such a PDF, was asked about each of its four jobs, three
-times: 7 of the 12 answers gave another company's work.
+times: 5 of the 12 answers gave another company's work. Two more gave Lumen
+Freight a line of the CV's summary, and were counted here as such until
+2026-12-31.
 
 **The pieces beside the nearest one** (2026-12-29 and 30): not kept. The two
 pieces on either side of the nearest were read with the eight when any of them
@@ -650,7 +652,61 @@ could no longer be met: 73 answers, some 3,300 neurons.
   person's own gym, from the same eight pieces in another order. So where no
   piece was missing, nothing changed.
 
-The app reads what it read before, and this failure is open.
+**A long section cut by itself, under its title** (2026-12-30 and 31): not
+kept. This changes how a file is cut, not what is read beside a piece. A
+section longer than a piece is cut on its own, so that no piece holds the end
+of one job and the start of the next, and every piece of it but the first
+begins with the section's first line and "…". It took three tries, each with
+its conditions written down before its first request: 69 answers, some 2,700
+neurons. Answers without a fault, of those asked:
+
+| | c05, one job: no other company's work | c11, the level of English: both CVs | c04, where the person worked: all four employers |
+| --- | ---: | ---: | ---: |
+| today | 1 of 3 | 9 of 9 | 9 of 9 |
+| 1. the title alone, at the top of a piece that goes on with a section | 1 of 3 | 2 of 3 | |
+| 2. a long section cut by itself, and the text after it packed anew | 3 of 3 | 3 of 6 | |
+| 3. a long section cut by itself, and all other text cut where it is today | 3 of 3 | 6 of 6 | 1 of 9 |
+
+- **A title is not enough.** The piece that ends the job at Lumen Freight also
+  held the heading of Corvid Health. With "Lumen Freight" at its top (1), two
+  answers of three still gave Corvid Health its runbooks. Cut at the heading,
+  none did.
+- **Whatever else is cut anew moves in the search.** In (2) the pieces with the
+  two levels of English, first and second today, stood first and third, and
+  three answers of six left one CV out.
+- **What ended it is a refusal with the answer in front of the model.** Asked
+  where the person worked and as whom, it said in eight answers of nine that
+  the files do not say. The headings of all four jobs were among its eight
+  pieces, as they are today. Counted by the search this was the better cut: of
+  the 97 quotes the questions name, 91 are in a piece of their document that is
+  read, and 88 are today.
+- **The last check stops at the first condition that is not met,** and that was
+  its first question. The other 34 questions here whose message changes, and ten
+  about three new documents, were not asked.
+- **A PDF that lost its line breaks needs them back first:** no cut finds a
+  heading in the middle of a line. With that PDF of the 2026 CV read line by
+  line, by pdf.js, and cut in the second way, none of the 12 answers about its
+  four jobs gave another company's work. The reader would be a new dependency,
+  and it is not taken for a cut that is not kept.
+- **Three other free models do not mend it either.** The one that answers was
+  chosen by how it describes files, and its answers had not been compared with
+  another model's. Three more that Workers AI gives free were asked, with the
+  cut and the messages of today: c05 and the four questions about that PDF,
+  three times each. The condition, written down first, was another company's
+  work in fewer than 2 answers of 15. `gemma-4-26b-a4b-it` gave it in 3, all of them to one
+  question, where the last line of one job stands glued to the name of the next;
+  `gpt-oss-20b` in 7 and `glm-4.7-flash` in 8.
+- **A third of the price is not enough.** A question costs 13 neurons with
+  gemma and 42 with today's model, so gemma was put to the other questions here
+  for that alone, three times each. One of the first three was wrong each time:
+  "How much is a class with a personal trainer at my sister's gym?" (n10). No
+  file says. gemma gave the price at the person's own gym, where today's model
+  answers that the files don't say. The rest were not asked.
+
+Of these four changes to what the model reads, three mended c05, and each of
+the three lost a question that has nothing to do with it (c11, c11 and c04)
+with the answer among the pieces read. The app reads what it read before, and
+this failure is open.
 
 ## Choosing a tool
 
