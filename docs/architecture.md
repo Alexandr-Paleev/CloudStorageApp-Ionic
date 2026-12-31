@@ -213,9 +213,11 @@ A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.26.0, as CI measured them on `main`: 1.2 kB less
+Those are the figures of 4.26.1, as CI measured them on `main`, and of 4.26.0
+before it: #436 changed the functions, and #437 and #439 packages that only
+development uses. 4.26.0's were 1.2 kB less
 first load, 0.5 kB less Ionic chunk and 0.9 kB more of all assets than
-4.25.8's. What the release adds to the app (#428 to #431) costs 0.2, 0.1 and
+4.25.8's. What that release added to the app (#428 to #431) cost 0.2, 0.1 and
 3.0 kB, nearly all of it in the pages' own chunks, and 1.9 kB of it is the
 dates ahead (#430). The updates merged with it took more off the first load
 than that: Vite 8.4.5 with Rolldown 1.5.1 (#426) is 2.1 kB less first load,
