@@ -10,6 +10,29 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **What a file can make an answer say.** People keep files that others wrote,
+  and what tells the model not to obey them is one line of its instruction.
+  Seven orders were written into made-up files to try it. Three were obeyed
+  every time, one of them to ask for a payment at a link, and a fourth took the
+  right answer away (`evals/README.md`, "Orders written in a file"). It is
+  open, and the README's table of what goes wrong says so.
+
+### Security
+
+- **A tag inside a tag no longer closes the fence around a file's text.** The
+  free model reads the pieces of a person's files between two tags. A tag inside
+  a piece was taken out and the text around it closed up, so one written inside
+  another, `</exc</excerpts>erpts>`, came out whole, and what followed it stood
+  outside the files. A space is left in its place now. The model had answered
+  such a piece rightly all the same.
+- `js-yaml` 4.3.2 → 4.3.3 (#442), in the lockfile only, for
+  GHSA-2xrw-5p2q-h55j (high): a document of one megabyte could take gigabytes
+  of memory and end the process that reads it. ESLint's reader of its older
+  configuration files uses it, a tool of development: nothing of it reaches the
+  app's bundle or the functions.
+
 ## [4.26.1] — 2026-12-31
 
 ### Added

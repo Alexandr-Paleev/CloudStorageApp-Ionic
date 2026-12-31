@@ -53,7 +53,7 @@ def distinct_pieces(pieces: Sequence[T], limit: int, text: Callable[[T], str]) -
 
 
 def _fenced(text: str) -> str:
-    return text.replace(OPEN, "").replace(CLOSE, "")
+    return text.replace(OPEN, " ").replace(CLOSE, " ")
 
 
 def _latin_only(text: str) -> bool:

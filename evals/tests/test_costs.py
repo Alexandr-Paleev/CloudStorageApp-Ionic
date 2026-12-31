@@ -159,7 +159,7 @@ def test_the_limits_fit_the_free_day_with_room_for_the_evals() -> None:
     """Every call the app allows in a day, each at the most one was measured to
     cost on the free path, inside Workers AI's free neurons, with a thousand
     left for the evals, which spend from the same day. With 300 descriptions
-    a day the limits allowed some 44,000: more than four free days."""
+    and 100 questions a day the limits allowed 39,750: almost four free days."""
     day = sum(limit["total"] * MOST_NEURONS_PER_CALL[action] for action, limit in DAILY_LIMITS.items())
     assert day <= FREE_NEURONS_A_DAY - 1_000
 

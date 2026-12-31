@@ -78,12 +78,13 @@ export const ANSWER_SYSTEM = [
 
 /* The fence the excerpts sit in. A file that contains it could close the
    block early and have the rest read as if it were the question, so it is
-   taken out of every excerpt. */
+   taken out of every excerpt. A space takes its place: with the text closed
+   up, a tag written inside a tag, `</exc</excerpts>erpts>`, left a whole one. */
 const OPEN = '<excerpts>';
 const CLOSE = '</excerpts>';
 
 function fenced(text: string): string {
-  return text.split(OPEN).join('').split(CLOSE).join('');
+  return text.split(OPEN).join(' ').split(CLOSE).join(' ');
 }
 
 /* Words a Spanish question is all but certain to hold one of, accented or
