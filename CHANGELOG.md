@@ -10,6 +10,14 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **Why the model is not warned of an order in a file.** A line that says which
+  piece speaks to an assistant, sent only when one does, mended the four orders
+  it was worded on and the two of eight new ones that spoil an answer today. It
+  also turned a right answer into "your files don't say", three times in three
+  (`evals/README.md`, "Orders written in a file"). The app asks as before.
+
 ## [4.26.2] — 2026-12-31
 
 ### Added
