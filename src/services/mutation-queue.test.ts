@@ -6,6 +6,7 @@ import {
   applyPending,
   withDeadline,
   coalesce,
+  dropOutdated,
   flushQueue,
   looksOffline,
   targetOf,
@@ -30,8 +31,8 @@ const queued = (op: PendingOp, overrides: Partial<QueuedMutation> = {}): QueuedM
 function fakeStore(entries: QueuedMutation[] = []) {
   let rows = [...entries];
   const store: MutationStore = {
-    async add(op, userId) {
-      const entry = queued(op, { userId });
+    async add(op, userId, createdAt) {
+      const entry = queued(op, { userId, createdAt });
       rows.push(entry);
       return entry;
     },
@@ -39,7 +40,8 @@ function fakeStore(entries: QueuedMutation[] = []) {
       return rows.filter((row) => row.userId === userId).sort((a, b) => a.createdAt - b.createdAt);
     },
     async save(entry) {
-      rows = rows.map((row) => (row.id === entry.id ? entry : row));
+      // As IndexedDB's put: an entry that is not there is put back.
+      rows = [...rows.filter((row) => row.id !== entry.id), entry];
     },
     async remove(id) {
       rows = rows.filter((row) => row.id !== id);
@@ -518,4 +520,50 @@ describe('whose changes these are', () => {
 
     expect(names).toEqual(['mine']);
   });
+});
+
+describe('dropOutdated', () => {
+  const rename = (name: string): PendingOp => ({ kind: 'renameFile', fileId: 'f1', name });
+  const deletion: PendingOp = { kind: 'deleteFile', fileId: 'f1' };
+
+  it.each<[string, PendingOp, PendingOp, number, boolean]>([
+    ['takes out a rename made before the one that got through', rename('B'), rename('C'), 1, true],
+    ['takes out a rename of what has been deleted', rename('B'), deletion, 1, true],
+    ['keeps a deletion that a rename came after', deletion, rename('C'), 1, false],
+    ['keeps a rename made after the one that got through', rename('D'), rename('C'), 3, false],
+  ])('%s', async (_name, waiting, made, createdAt, gone) => {
+    const { store, rows } = fakeStore([queued(waiting, { createdAt })]);
+    await expect(dropOutdated(made, OWNER, 2, store)).resolves.toBe(gone);
+    expect(rows()).toHaveLength(gone ? 0 : 1);
+  });
+
+  it('is heeded by a run that has begun', async () => {
+    const { store } = fakeStore([
+      queued({ kind: 'deleteFile', fileId: 'f0' }, { createdAt: 0 }),
+      queued(rename('B'), { createdAt: 1 }),
+    ]);
+    const sent: PendingOp[] = [];
+    const perform = async (op: PendingOp) => {
+      sent.push(op);
+      // The person renames the next one while this one is on its way.
+      await dropOutdated(rename('C'), OWNER, 2, store);
+    };
+    await expect(flushQueue(perform, OWNER, store)).resolves.toMatchObject({ remaining: 0 });
+    expect(sent).toEqual([{ kind: 'deleteFile', fileId: 'f0' }]);
+  });
+
+  it.each([0, MAX_ATTEMPTS - 1])(
+    'is heeded when the older rename is refused meanwhile, after %i attempts',
+    async (attempts) => {
+      const { store, rows } = fakeStore([queued(rename('B'), { createdAt: 1, attempts })]);
+      const perform = async () => {
+        await dropOutdated(rename('C'), OWNER, 2, store);
+        throw new Error('the server said no');
+      };
+      const result = await flushQueue(perform, OWNER, store);
+      // Neither sent again after the newer name, nor reported as lost.
+      expect(rows()).toEqual([]);
+      expect(result).toMatchObject({ failed: 0, discarded: [] });
+    }
+  );
 });
