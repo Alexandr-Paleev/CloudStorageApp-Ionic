@@ -93,7 +93,12 @@ export function mockResponse(): MockResponse {
  * and `.from(t).select().eq().range()` both settle on the same canned answer —
  * the handlers only care about `{ data, error }` at the end of the chain.
  */
-export type TableAnswer = { data?: unknown[] | null; error?: { message: string } | null };
+export type TableAnswer = {
+  data?: unknown[] | null;
+  error?: { message: string } | null;
+  /** How many rows there are in all. The rows given, unless it says more. */
+  count?: number;
+};
 
 /** `args` is present only when the call carried any — so a bare `.delete()`
  *  still matches `{ table, op }` exactly. */
@@ -130,7 +135,9 @@ export function mockSupabase(tables: Record<string, TableAnswer | TableAnswer[]>
       const answer = answerFor(table);
       const rows = answer.data ?? [];
       if (answer.error) return Promise.resolve({ data: null, error: answer.error });
-      if (unwrap === 'rows') return Promise.resolve({ data: rows, error: null });
+      if (unwrap === 'rows') {
+        return Promise.resolve({ data: rows, error: null, count: answer.count ?? rows.length });
+      }
       if (rows.length > 0) return Promise.resolve({ data: rows[0], error: null });
       return Promise.resolve(
         unwrap === 'maybeSingle'

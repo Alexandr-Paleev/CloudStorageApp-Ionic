@@ -260,17 +260,51 @@ describe('getFiles: the query the dashboard asks for', () => {
   });
 });
 
-describe('getFolderPath', () => {
-  /** Every folder the account owns, which is what the walk reads. */
-  function folders(rows: { id: string; name: string; parent_id: string | null }[]) {
-    const chain = {
-      select: vi.fn(() => chain),
-      eq: vi.fn(async () => ({ data: rows, error: null })),
-    };
-    from.mockReturnValue(chain);
-    return chain;
-  }
+/** Every folder the account owns, given out as PostgREST does: a thousand rows
+ *  at most. `range` is the last call of both reads. */
+function folders(rows: { id: string; name: string; parent_id: string | null }[]) {
+  const chain = {
+    select: vi.fn(() => chain),
+    eq: vi.fn(() => chain),
+    is: vi.fn(() => chain),
+    order: vi.fn(() => chain),
+    range: vi.fn(async (first: number, last: number) => ({
+      data: rows.slice(first, Math.min(last + 1, first + 1000)),
+      error: null,
+      count: rows.length,
+    })),
+  };
+  from.mockReturnValue(chain);
+  return chain;
+}
 
+describe('the folders of an account with more than a thousand', () => {
+  const many = Array.from({ length: 1001 }, (_, i) => ({
+    id: `d${i}`,
+    name: `Folder ${i}`,
+    parent_id: null,
+  }));
+
+  it('are all read, in an order that does not change between pages', async () => {
+    const chain = folders(many);
+    await expect(supabaseService.getAllFolders('user-1')).resolves.toHaveLength(1001);
+    expect(chain.order).toHaveBeenLastCalledWith('id');
+  });
+
+  it('are all shown in the folder they are in', async () => {
+    const chain = folders(many);
+    await expect(supabaseService.getFolders('user-1')).resolves.toHaveLength(1001);
+    // By name on screen; two folders may have one name.
+    expect(chain.order.mock.calls.slice(0, 2)).toEqual([['name'], ['id']]);
+  });
+
+  it('have a path, the last of them too', async () => {
+    folders(many);
+    await expect(supabaseService.getFolderPath('d1000', 'user-1')).resolves.toHaveLength(1);
+  });
+});
+
+describe('getFolderPath', () => {
   const tree = [
     { id: 'a', name: 'Work', parent_id: null },
     { id: 'b', name: 'Invoices', parent_id: 'a' },

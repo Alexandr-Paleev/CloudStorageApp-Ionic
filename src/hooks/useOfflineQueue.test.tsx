@@ -10,7 +10,12 @@ vi.mock('../contexts/AuthContext', () => ({ useAuth: () => signedIn }));
 const { signedIn, storage } = vi.hoisted(() => ({
   // One object, as the context keeps it: the queue is sent when the user changes.
   signedIn: { user: { id: 'user-1' } },
-  storage: { renameFile: vi.fn(), deleteFile: vi.fn(), getFileMetadata: vi.fn() },
+  storage: {
+    renameFile: vi.fn(),
+    renameFolder: vi.fn(),
+    deleteFile: vi.fn(),
+    getFileMetadata: vi.fn(),
+  },
 }));
 
 vi.mock('../services/storage.service', () => ({ default: storage }));
@@ -171,5 +176,99 @@ describe('sending what was queued', () => {
 
     expect(stored).toHaveLength(1);
     expect(stored[0]!.lastError).toContain('Failed to delete');
+  });
+});
+
+/* The server could not be reached for the first change, and the browser never
+   knew: no `online` event comes, and the queue waits. */
+describe('a change made after one that is still waiting', () => {
+  const server = { reachable: false, names: new Map<string, string>() };
+  let clock = 0;
+
+  async function start() {
+    vi.stubGlobal('navigator', { onLine: true });
+    vi.spyOn(Date, 'now').mockImplementation(() => ++clock);
+    server.reachable = false;
+    server.names.clear();
+
+    let rows: queue.QueuedMutation[] = [];
+    vi.spyOn(queue.mutationStore, 'list').mockImplementation(async () => rows);
+    vi.spyOn(queue.mutationStore, 'add').mockImplementation(async (op, userId, madeAt) => {
+      const entry = { id: `q${++clock}`, op, userId, createdAt: madeAt, attempts: 0 };
+      rows = [...rows, entry];
+      return entry;
+    });
+    vi.spyOn(queue.mutationStore, 'remove').mockImplementation(async (id) => {
+      rows = rows.filter((entry) => entry.id !== id);
+    });
+    const rename = async (id: string, _user: string, name: string) => {
+      if (!server.reachable) throw new TypeError('Failed to fetch');
+      server.names.set(id, name);
+    };
+    storage.renameFile.mockReset().mockImplementation(rename);
+    storage.renameFolder.mockReset().mockImplementation(rename);
+
+    const { wrapper: Client } = withQueryClient();
+    const { result } = renderHook(() => useOfflineQueue(), {
+      wrapper: ({ children }) => (
+        <Client>
+          <OfflineQueueProvider>{children}</OfflineQueueProvider>
+        </Client>
+      ),
+    });
+    const change = (op: queue.PendingOp, action: () => Promise<unknown>) =>
+      act(async () => void (await result.current.runOrQueue(op, action)));
+    return { result, change };
+  }
+
+  const file = (name: string, fileId = 'x'): queue.PendingOp => ({
+    kind: 'renameFile',
+    fileId,
+    name,
+  });
+  const folder = (name: string): queue.PendingOp => ({ kind: 'renameFolder', folderId: 'x', name });
+
+  it.each([
+    ['file', file, storage.renameFile],
+    ['folder', folder, storage.renameFolder],
+  ])('keeps the newer name of a %s, on screen and on the server', async (_kind, to, rename) => {
+    const { result, change } = await start();
+
+    await change(to('B'), () => rename('x', 'user-1', 'B'));
+    await waitFor(() => expect(result.current.ops).toEqual([to('B')]));
+
+    server.reachable = true;
+    await change(to('C'), () => rename('x', 'user-1', 'C'));
+    await waitFor(() => expect(result.current.ops).toEqual([]));
+
+    await act(async () => void (await result.current.flush()));
+    expect(server.names.get('x')).toBe('C');
+  });
+
+  it('leaves the changes of other rows waiting', async () => {
+    const { result, change } = await start();
+    await change(file('B', 'other'), () => storage.renameFile('other', 'user-1', 'B'));
+    await waitFor(() => expect(result.current.ops).toEqual([file('B', 'other')]));
+
+    await change(file('C'), async () => undefined);
+    expect(result.current.ops).toEqual([file('B', 'other')]);
+  });
+
+  it('does not write down a rename that hung while the next one went through', async () => {
+    const { result, change } = await start();
+    let hangUp: ((error: Error) => void) | undefined;
+    const first = result.current.runOrQueue(
+      file('B'),
+      () => new Promise((_, reject) => (hangUp = reject))
+    );
+    await waitFor(() => expect(hangUp).toBeDefined());
+    await change(file('C'), async () => undefined);
+
+    await act(async () => {
+      hangUp!(new TypeError('Failed to fetch'));
+      await first;
+    });
+    expect(result.current.ops).toEqual([]);
+    expect(queue.mutationStore.add).not.toHaveBeenCalled();
   });
 });

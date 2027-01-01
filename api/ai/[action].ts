@@ -27,6 +27,7 @@ import {
 import { pieceInput } from '../../libs/core/src/chunks';
 import { folderPaths } from '../../libs/core/src/folder-paths';
 import { FileTooLarge, fetchBytes } from '../../libs/server/src/fetch-bytes';
+import { readAll } from '../../libs/core/src/read-all';
 import { ownsStoredPath } from '../../libs/core/src/stored-path';
 import { signOwnedPath } from '../../libs/server/src/sign-owned-path';
 import { cloudinaryUrlIsOwned } from '../../libs/server/src/stored-url';
@@ -808,9 +809,18 @@ type CallerDb = ReturnType<typeof supabaseAsCaller>;
 
 /** Every folder of the caller's, by id, as a path: "Taxes/2026". */
 async function folderPathsOf(db: CallerDb): Promise<Map<string, string>> {
-  const { data, error } = await db.from('folders').select('id, name, parent_id');
-  if (error) throw new Error(`Could not read the folders: ${error.message}`);
-  return folderPaths((data ?? []) as { id: string; name: string; parent_id: string | null }[]);
+  const rows = await readAll<{ id: string; name: string; parent_id: string | null }>(
+    async (from, to) => {
+      const { data, error, count } = await db
+        .from('folders')
+        .select('id, name, parent_id', { count: 'exact' })
+        .order('id')
+        .range(from, to);
+      if (error) throw new Error(`Could not read the folders: ${error.message}`);
+      return { data, error, count };
+    }
+  );
+  return folderPaths(rows);
 }
 
 /** A path as a person or a model may write it: "/Taxes/2026/" is "Taxes/2026". */

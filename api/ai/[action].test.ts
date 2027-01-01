@@ -1649,8 +1649,11 @@ describe('mcp (ADR 0020)', () => {
     created_at: '2026-11-01T10:00:00Z',
   };
 
-  function withRows(files: TableAnswer = { data: [ROW] }) {
-    const mock = mockSupabase({ folders: { data: FOLDERS }, files });
+  function withRows(
+    files: TableAnswer = { data: [ROW] },
+    folders: TableAnswer | TableAnswer[] = { data: FOLDERS }
+  ) {
+    const mock = mockSupabase({ folders, files });
     db.client = mock.client;
     db.calls = mock.calls;
   }
@@ -1929,6 +1932,20 @@ describe('mcp (ADR 0020)', () => {
       });
       expect(db.calls).toContainEqual({ table: 'files', op: 'order' });
       expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it('knows the folders past the first thousand', async () => {
+      const many = Array.from({ length: 1001 }, (_, i) => ({
+        id: `d-${i}`,
+        name: `Folder ${i}`,
+        parent_id: null,
+      }));
+      withRows({ data: [{ ...ROW, folder_id: 'd-1000' }] }, [
+        { data: many.slice(0, 1000), count: 1001 },
+        { data: many.slice(1000), count: 1001 },
+      ]);
+      const result = json(await call('list_files', { folder: '/Folder 1000' }));
+      expect(result.files).toEqual([expect.objectContaining({ folder: 'Folder 1000' })]);
     });
 
     it('lists one folder by its path, however its slashes are written', async () => {

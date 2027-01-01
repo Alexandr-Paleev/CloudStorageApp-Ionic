@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import {
@@ -31,6 +31,7 @@ import ProviderSelector from '../components/ProviderSelector';
 import ResumableUploads from '../components/ResumableUploads';
 import UploadQueue from '../components/UploadQueue';
 import { formatBytes, formatStorage } from '@cloud-storage/core/format';
+import { askBeforeLeaving } from '../utils/ask-before-leaving';
 import { filesChanged } from '../utils/files-changed';
 import {
   absorb,
@@ -94,6 +95,18 @@ const Upload: React.FC = () => {
   useEffect(() => {
     queueRef.current = queue;
   }, [queue]);
+
+  /* Whether this page is still the one on screen. An upload goes on when it is
+     not, and used to end by taking the person to the dashboard from wherever
+     they had gone. Set as well as cleared: StrictMode runs an effect twice. */
+  const onPage = useRef(true);
+  useEffect(() => {
+    onPage.current = true;
+    return () => {
+      onPage.current = false;
+    };
+  }, []);
+
   const { profile } = useProfile();
   const storageLimit = profile?.storage_limit ?? DEFAULT_STORAGE_LIMIT;
 
@@ -133,6 +146,13 @@ const Upload: React.FC = () => {
 
     setIsUploading(true);
     setError('');
+    /* A page closed or loaded again in the middle of an upload loses it: of
+       the providers here only R2 continues one, and the demo does not run R2.
+       So while a file is on its way the browser asks first. That covers a tab
+       closed by hand, and another tab's no to analytics, which loads this one
+       again (analytics/collectors.ts). Let go before a pause is on screen:
+       reloading then is safe, and the end-to-end suite does it. */
+    const mayLeave = askBeforeLeaving();
 
     /* A local copy, because setQueue does not take effect inside this loop.
        Every mutation goes through here so the screen and the walk agree.
@@ -208,6 +228,7 @@ const Upload: React.FC = () => {
         }
       }
     } finally {
+      mayLeave();
       setIsUploading(false);
     }
 
@@ -216,9 +237,12 @@ const Upload: React.FC = () => {
        navigating away from it would hide the queue and the card offering to
        resume it in the same movement. */
     const finished = summarise(items);
-    if (finished.finished && finished.failed === 0) {
-      navigate(folderId ? `/dashboard/${folderId}` : '/dashboard');
-    }
+    if (finished.finished && finished.failed === 0) backToFolder();
+  };
+
+  /** To where the files went, unless the person has gone elsewhere already. */
+  const backToFolder = () => {
+    if (onPage.current) navigate(folderId ? `/dashboard/${folderId}` : '/dashboard');
   };
 
   const invalidateAfterUpload = () => {
@@ -228,7 +252,7 @@ const Upload: React.FC = () => {
 
   const finishUpload = (result: FileMetadata) => {
     invalidateAfterUpload();
-    navigate(folderId ? `/dashboard/${folderId}` : '/dashboard');
+    backToFolder();
     return result;
   };
 
@@ -241,12 +265,17 @@ const Upload: React.FC = () => {
       setPaused(false);
       setResumeProgress(0);
 
-      return storageService.resumeUpload(
-        user.id,
-        upload,
-        (progress) => setResumeProgress(progress.progress),
-        abortRef.current.signal
-      );
+      const mayLeave = askBeforeLeaving();
+      try {
+        return await storageService.resumeUpload(
+          user.id,
+          upload,
+          (progress) => setResumeProgress(progress.progress),
+          abortRef.current.signal
+        );
+      } finally {
+        mayLeave();
+      }
     },
     onSuccess: finishUpload,
     onError: (err: Error) => {
@@ -279,25 +308,6 @@ const Upload: React.FC = () => {
     cancelledRef.current = true;
     abortRef.current?.abort();
   };
-
-  /* A page closed or loaded again in the middle of an upload loses it: of the
-     providers here only R2 continues one, and the demo does not run R2. So
-     while a file is on its way the browser asks first. That covers a tab
-     closed by hand, and another tab's no to analytics, which loads this one
-     again (analytics/collectors.ts). A layout effect, so that the question
-     is gone by the time a pause is on screen: reloading then is safe, and the
-     end-to-end suite does it. */
-  const sending = isUploading || resumeMutation.isPending;
-  useLayoutEffect(() => {
-    if (!sending) return;
-    const ask = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      // What Chrome and Edge before 119 read instead (MDN, beforeunload).
-      event.returnValue = true;
-    };
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [sending]);
 
   /** The file being sent right now, if any — what the Pause button acts on. */
   const uploading = queue.find((item) => item.status === 'uploading');

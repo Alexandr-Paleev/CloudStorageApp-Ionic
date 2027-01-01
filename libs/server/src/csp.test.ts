@@ -131,6 +131,7 @@ describe('the shipped policy', () => {
   it.each([
     ['https://fhcpgsenptnwimwimjka.supabase.co', 'Supabase: data, auth and Storage'],
     ['https://api.cloudinary.com', 'Cloudinary uploads (cloudinary.service.ts)'],
+    ['https://res.cloudinary.com', 'the words of a text on Cloudinary (FileView.tsx)'],
     ['https://mybucket.0123456789abcdef.r2.cloudflarestorage.com', 'R2 presigned uploads'],
     ['https://www.googleapis.com', 'Google Drive (googledrive.service.ts)'],
     ['https://accounts.google.com', 'Google Identity Services'],

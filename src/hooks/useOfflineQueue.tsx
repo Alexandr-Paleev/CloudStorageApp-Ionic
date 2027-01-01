@@ -15,10 +15,12 @@ import {
   NotSignedIn,
   REQUEST_DEADLINE_MS,
   coalesce,
+  dropOutdated,
   flushQueue,
   withDeadline,
   looksOffline,
   mutationStore,
+  targetOf,
   type FlushResult,
   type PendingOp,
 } from '../services/mutation-queue';
@@ -173,6 +175,9 @@ function useOfflineQueueState() {
     }
   }, [perform, refresh, queryClient, user, ops.length]);
 
+  /** When the last change to each row that went straight through was made. */
+  const landed = useRef(new Map<string, number>());
+
   /**
    * Does the thing, or writes it down if the network is not there.
    *
@@ -193,6 +198,7 @@ function useOfflineQueueState() {
          and a change waiting inside a promise nobody watches is exactly what
          this queue exists to prevent. */
       if (!user?.id) throw new NotSignedIn();
+      const madeAt = Date.now();
 
       /* Sanitised before it is written down, because the offline path skips
          the service that would otherwise do it. Without this an impossible
@@ -203,7 +209,7 @@ function useOfflineQueueState() {
       const checked = await sanitiseOp(op);
 
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-        await mutationStore.add(checked, user.id);
+        await mutationStore.add(checked, user.id, madeAt);
         await refresh();
         return { queued: true };
       }
@@ -217,11 +223,23 @@ function useOfflineQueueState() {
            deletion that is still running and later replay it against a
            half-deleted tree. */
         await (deadline === null ? action() : withDeadline(action(), deadline));
+        /* An older change to the same row may still be waiting, from when the
+           server could not be reached. It is not what the person wants now. */
+        landed.current.set(targetOf(checked), madeAt);
+        if (await dropOutdated(checked, user.id, madeAt)) await refresh();
         return { queued: false };
       } catch (error) {
         if (!looksOffline(error)) throw error;
 
-        await mutationStore.add(checked, user.id);
+        /* A rename that hung while the next one, of the same row, went
+           through: written down now, it would be sent after it. A deletion is
+           kept whatever came after, as the queue itself keeps one. */
+        const isRename = checked.kind === 'renameFile' || checked.kind === 'renameFolder';
+        if (isRename && (landed.current.get(targetOf(checked)) ?? 0) > madeAt) {
+          return { queued: false };
+        }
+
+        await mutationStore.add(checked, user.id, madeAt);
         await refresh();
         return { queued: true };
       }

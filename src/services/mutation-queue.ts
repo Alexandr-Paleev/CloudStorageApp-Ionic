@@ -237,7 +237,9 @@ const run = <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRe
   idbRun(DATABASE, 'pending', mode, work);
 
 export interface MutationStore {
-  add(op: PendingOp, userId: string): Promise<QueuedMutation>;
+  /** `madeAt` is when the person made the change: one that timed out is
+   *  written down seconds later, and is no newer for that. */
+  add(op: PendingOp, userId: string, madeAt: number): Promise<QueuedMutation>;
   /** Only this account's changes. Everything reads through here, so nobody
    *  sees or sends somebody else's. */
   list(userId: string): Promise<QueuedMutation[]>;
@@ -251,12 +253,12 @@ export interface MutationStore {
  * back.
  */
 export const mutationStore: MutationStore = {
-  async add(op, userId) {
+  async add(op, userId, madeAt) {
     const entry: QueuedMutation = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       op,
       userId,
-      createdAt: Date.now(),
+      createdAt: madeAt,
       attempts: 0,
     };
     /* Deliberately not swallowed, unlike the reads below. A write that fails
@@ -288,6 +290,29 @@ export const mutationStore: MutationStore = {
     }
   },
 };
+
+/**
+ * Takes out of the queue what a change that has reached the server made out of
+ * date, and says whether there was any.
+ *
+ * A rename waiting in the queue and a later one that went straight through:
+ * left there, the older one covers the new name on screen and then replaces it
+ * on the server. What was made after the change stays, and so does a deletion
+ * that a rename came after, as in `coalesce`, whose rules these are.
+ */
+export async function dropOutdated(
+  op: PendingOp,
+  userId: string,
+  madeAt: number,
+  store: MutationStore = mutationStore
+): Promise<boolean> {
+  const before = (await store.list(userId)).filter((entry) => entry.createdAt <= madeAt);
+  const made: QueuedMutation = { id: 'made', op, userId, createdAt: madeAt, attempts: 0 };
+  const keeping = new Set(coalesce([...before, made]).map((entry) => entry.id));
+  const outdated = before.filter((entry) => !keeping.has(entry.id));
+  for (const entry of outdated) await store.remove(entry.id);
+  return outdated.length > 0;
+}
 
 export interface FlushResult {
   sent: number;
@@ -329,7 +354,14 @@ export async function flushQueue(
   let sent = 0;
   let failed = 0;
 
+  /* An entry can go while the run is on: a later change to the same row went
+     straight through (dropOutdated). It is then neither sent nor put back. */
+  const isWaiting = async ({ id }: QueuedMutation) =>
+    (await store.list(userId)).some((entry) => entry.id === id);
+
   for (const entry of queued) {
+    if (!(await isWaiting(entry))) continue;
+
     try {
       await perform(entry.op);
       await store.remove(entry.id);
@@ -340,6 +372,8 @@ export async function flushQueue(
       if (error instanceof NotSignedIn || looksOffline(error)) {
         return { sent, failed, discarded, remaining: queued.length - sent - failed };
       }
+
+      if (!(await isWaiting(entry))) continue;
 
       const attempts = entry.attempts + 1;
       const message = messageOf(error) ?? 'Unknown error';
