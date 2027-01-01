@@ -205,17 +205,18 @@ the table onto the run page:
 
 | | Measured | Budget |
 | --- | ---: | ---: |
-| First load (JS + CSS) | 366.5 kB | 380 kB |
+| First load (JS + CSS) | 366.7 kB | 380 kB |
 | Largest chunk (Ionic) | 181.2 kB | 185 kB |
-| All assets, route chunks included | 473.0 kB | 485 kB |
+| All assets, route chunks included | 473.2 kB | 485 kB |
 
 A budget set to a round number nobody measured gets raised the first time it is
 hit. These are set a few percent above the build, so the pull request that adds
 a 40 KB dependency is the one that has to justify it.
 
-Those are the figures of 4.26.2, as CI measured them on `main`, and of 4.26.1
-and 4.26.0 before it: what changed after 4.26.0 is in the functions and in
-packages that only development uses. 4.26.0's were 1.2 kB less
+Those are the figures of 4.26.3, as CI measured them on `main`. Its four fixes
+(#446) cost 0.2 kB of first load and of all assets. 4.26.2 had the figures of
+4.26.1 and 4.26.0, 366.5, 181.2 and 473.0 kB: what changed between them is in
+the functions and in packages that only development uses. 4.26.0's were 1.2 kB less
 first load, 0.5 kB less Ionic chunk and 0.9 kB more of all assets than
 4.25.8's. What that release added to the app (#428 to #431) cost 0.2, 0.1 and
 3.0 kB, nearly all of it in the pages' own chunks, and 1.9 kB of it is the
