@@ -18,6 +18,23 @@ reasoning behind the larger decisions lives in
   also turned a right answer into "your files don't say", three times in three
   (`evals/README.md`, "Orders written in a file"). The app asks as before.
 
+### Fixed
+
+- **A rename made while an older one was waiting was undone.** When the server
+  could not be reached but the browser still said it was online, a rename
+  waited in the queue. Renaming the same file or folder again went straight
+  through; the old name stayed on screen and then replaced the new one on the
+  server. A change that gets through now takes the older ones of the same row
+  out of the queue.
+- **A finished upload no longer takes you to the dashboard from another page.**
+  And the browser asks before the tab is closed while a file is on its way,
+  even after the upload page was left.
+- **The preview of a text file on Cloudinary** was blocked by the page's own
+  Content-Security-Policy. It allowed uploads to Cloudinary, not reading from
+  it.
+- **Folders past the first thousand** were missing from a folder's list, the
+  path above it, the Move window and what an assistant sees.
+
 ## [4.26.2] — 2026-12-31
 
 ### Added
