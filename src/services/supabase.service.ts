@@ -1,5 +1,6 @@
 import { supabase } from '../supabase/supabase.config';
 import * as z from 'zod/mini';
+import { readAll } from '@cloud-storage/core/read-all';
 import { FileMetadata, Folder, FileMetadataSchema, FolderSchema } from '../schemas/file.schema';
 import * as Sentry from '../observability/sentry';
 import {
@@ -120,22 +121,20 @@ const supabaseService = {
    * Get all folders for a user in a specific folder
    */
   async getFolders(userId: string, parentId: string | null = null): Promise<Folder[]> {
-    let query = supabase.from('folders').select('*').eq('user_id', userId);
-
-    if (parentId) {
-      query = query.eq('parent_id', parentId);
-    } else {
-      query = query.is('parent_id', null);
-    }
-
-    const { data, error } = await query.order('name');
-
-    if (error) {
+    try {
+      return await readAll<Folder>((from, to) => {
+        const query = supabase
+          .from('folders')
+          .select('*', { count: 'exact' })
+          .eq('user_id', userId);
+        const level = parentId ? query.eq('parent_id', parentId) : query.is('parent_id', null);
+        // By id too: two folders may have one name, and a page needs an order.
+        return level.order('name').order('id').range(from, to);
+      });
+    } catch (error) {
       Sentry.captureException(error, { tags: { context: 'supabase.getFolders' } });
       throw error;
     }
-
-    return (data || []) as Folder[];
   },
 
   /**
@@ -206,22 +205,27 @@ const supabaseService = {
 
   /** Every folder of the account, at any depth. */
   async getAllFolders(userId: string): Promise<Folder[]> {
-    const { data, error } = await supabase.from('folders').select('*').eq('user_id', userId);
-
-    if (error) {
+    try {
+      return await readAll<Folder>((from, to) =>
+        supabase
+          .from('folders')
+          .select('*', { count: 'exact' })
+          .eq('user_id', userId)
+          .order('id')
+          .range(from, to)
+      );
+    } catch (error) {
       Sentry.captureException(error, { tags: { context: 'supabase.getAllFolders' } });
       throw error;
     }
-
-    return (data || []) as Folder[];
   },
 
   /**
    * The chain from the root down to one folder.
    *
-   * Every folder the account owns is read in one query and the chain is walked
-   * here, rather than asking the database once per ancestor: folders are few —
-   * a person has dozens, not thousands — and a breadcrumb bar that costs one
+   * Every folder the account owns is read at once, in one request up to a
+   * thousand of them, and the chain is walked here, rather than asking the
+   * database once per ancestor: a person has dozens of folders, and a breadcrumb bar that costs one
    * round trip per level would be visibly slow at exactly the depth where it
    * starts being useful.
    */

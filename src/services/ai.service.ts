@@ -2,6 +2,7 @@ import { supabase } from '../supabase/supabase.config';
 import { apiUrl } from '../utils/api.utils';
 import { HttpError, httpErrorFrom } from '../utils/http.utils';
 import { SEARCH_RESULTS, searchFloor, toVectorLiteral } from '@cloud-storage/core/ai';
+import { readAll, type Page } from '@cloud-storage/core/read-all';
 import type { FileMetadata } from '../schemas/file.schema';
 import { yearsAhead, type Day, type Piece } from '../utils/dates-ahead';
 import * as Sentry from '../observability/sentry';
@@ -71,33 +72,6 @@ export interface SmartMatches {
   /** The model that embedded the query, and so the only one whose rows it
    *  was compared with. Absent when nothing was asked. */
   model?: string;
-}
-
-/** Rows asked for at a time. PostgREST answers with at most its max-rows
- *  setting, 1000 unless the project changed it, whatever range is asked. */
-const PAGE = 1000;
-
-type Page<T> = PromiseLike<{ data: T[] | null; error: unknown; count: number | null }>;
-
-/**
- * Every row of a query, a page at a time.
- *
- * Both reads above used to take one answer as all there was: past a thousand
- * files, the rest were never compared, and indexed files read as missing and
- * were offered again, each one a paid request at a model provider. Each page
- * starts after the rows that came, rather than after the rows asked for, so a
- * project with a smaller max-rows is read through all the same; the count
- * says when to stop, and an account of a few files is one request. The query
- * is ordered, because pages of an unordered query can repeat and skip rows.
- */
-async function readAll<T>(page: (from: number, to: number) => Page<T>): Promise<T[]> {
-  const rows: T[] = [];
-  for (;;) {
-    const { data, error, count } = await page(rows.length, rows.length + PAGE - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data?.length || count === null || rows.length >= count) return rows;
-  }
 }
 
 async function authHeaders(): Promise<Record<string, string>> {
