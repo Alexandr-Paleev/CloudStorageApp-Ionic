@@ -117,5 +117,10 @@ updates:
     # commit a pull request proposes, not about a tag moving under us.
     cooldown:
       default-days: 7
+    groups:
+      # CodeQL refuses to run when its steps are of different versions, so a
+      # pull request for each of them is red (#448, #449).
+      codeql:
+        patterns: ['github/codeql-action/*']
     commit-message:
       prefix: ci
