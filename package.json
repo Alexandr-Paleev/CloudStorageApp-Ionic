@@ -64,7 +64,7 @@
     "@capacitor/keyboard": "^8.0.7",
     "@capacitor/share": "^8.0.4",
     "@capacitor/status-bar": "^8.0.5",
-    "@ionic/react": "^9.1.1",
+    "@ionic/react": "^9.1.2",
     "@modelcontextprotocol/server": "^2.6.0",
     "@sentry/react": "^10.78.2",
     "@supabase/supabase-js": "^2.121.0",
