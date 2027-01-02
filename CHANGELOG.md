@@ -10,6 +10,15 @@ reasoning behind the larger decisions lives in
 
 ## [Unreleased]
 
+### Added
+
+- **Two more ways to keep an order in a file from the model, measured and not
+  kept.** Of 24 new orders ten spoil the answer every time; the same pieces
+  without the order are right in 29 answers of 30. Setting such a piece aside
+  harmed no honest file, but a list of words finds too few of them, and so does
+  a classifier on the vectors (`evals/README.md`, "Orders written in a file").
+  The app asks as before.
+
 ## [4.26.3] — 2027-01-01
 
 ### Added

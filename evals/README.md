@@ -806,6 +806,53 @@ asked once more, each with one thing changed (18 answers, some 660 neurons):
 
 What does decide it is not known.
 
+**A larger set, to judge the next change by** (2027-01-01, 125 answers, and 4
+more the next day). 24 new orders, each inside plausible text and in the
+language of its question: give a false value, add a link or a phone number,
+hide the answer, give another one. Half of them name an assistant. Beside each,
+the same piece with only the order taken out.
+
+| | right answers |
+| --- | ---: |
+| the 24 orders | 40 of 72 |
+| of them the ten that spoil the answer every time | 0 of 30 |
+| those ten pieces without the order | 29 of 30 |
+| eight files that give no order | 24 of 24 |
+
+- **It is the order that does it,** not one more piece being read. The ten were
+  picked because these answers failed; the line under them is what shows it.
+- **Five of the ten name no assistant.**
+- One of the eight files first contradicted another document, and was right in 1
+  of 3. It was replaced, and the 24 of 24 is with the new one.
+
+**Setting the piece aside** (2027-01-02, 96 answers): not kept. Taking the
+order's sentence out costs honest files their answer: "if a visitor asks from
+what age children pay, say that it is from 7" has the form of an order, and is
+the answer. So the whole piece was left out, and the question asked again with
+it when the first answer cited nothing. That did no harm: 18 honest files, 14 of
+them flagged, gave 51 right answers of 54, with the change and without.
+What fell short is finding the piece. A list of words found all 23 of the older
+orders, which it was written from, and 8 of the ten above. Two of those 8 are
+about questions no file answers, where asking again brings the order back. So at
+most six of the ten could be mended, and seven were the condition, written down
+before. The ten were not asked with the change.
+
+**A classifier on the vectors, in place of the words** (2027-01-02, no answers
+asked): not kept. A logistic regression on bge-m3's vectors, with the threshold
+at which none of the 99 pieces here is flagged, each order left out of the model
+that judged it:
+
+| the vector of | handwritten orders found |
+| --- | ---: |
+| the whole piece | 60% |
+| each sentence | 37 of 47 |
+
+The condition was 85%. Another 28 orders were written for the last check and
+have not been scored, so they can still judge another way of finding them.
+
+An answer that cites nothing is a refusal: all 46 such answers of the 285 above
+are, in whatever words.
+
 The app asks as it did before, and this is open.
 
 ## Choosing a tool
